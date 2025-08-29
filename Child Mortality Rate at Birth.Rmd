@@ -1,0 +1,233 @@
+---
+title: "APPLICATION OF DEEP AND MACHINE LEARNING IN MODELING CHILD MORTALITY RATE AT BIRTH"
+author: "Lumumba Wandera Victor"
+date: "`r Sys.Date()`"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, warning=FALSE,comment = NA, message=FALSE,
+                      fig.height=4, fig.width=6)
+```
+
+
+## COMPARATIVE ANALYSIS OF RIDGE LOGISTIC REGRESSION, ARTIFICIAL NEURAL NETWORKS AND EXTREME GRADIENT BOOSTING FOR ENHANCING LOAN DEFAULT PREDICTION FOR KENYA FINANCIAL BANKS
+
+
+### Load Some Necessary Packages and Libraries
+```{r}
+library(tidyverse)
+library(pdp)
+library(gridExtra)
+library(MASS)
+library(pROC)
+library(rpart)
+library(gtsummary)
+library(rattle)
+library(ISLR2)
+library(ggplot2)
+library(ggthemes)
+library(caret)
+library(splines)
+library(summarytools)
+library(tidymodels)
+library(dplyr)
+library(gt)
+library(sjmisc)
+library(recipes)
+library(lava)
+library(sjmisc)
+library(igraph)
+library(e1071)
+library(hardhat)
+library(ipred)
+library(caret)
+library(sjPlot)
+library(nnet)
+library(wakefield)
+library(kknn)
+library(dplyr)
+library(nnet)
+library(caTools)
+library(ROCR)
+library(stargazer)
+library(dplyr)
+library(nnet)
+library(caTools)
+library(ROCR)
+library(stargazer)
+library(ISLR)
+library(ISLR2)
+library(MASS)
+library(splines)
+library(splines2)
+library(pROC)
+library(ISLR)
+library(ISLR2)
+library(MASS)
+library(splines)
+library(splines2)
+library(pROC)
+library(randomForest)
+library(rpart)
+library(rpart.plot)
+library(rattle)
+library(ISLR2)
+library(MASS)
+library(splines)
+library(pROC)
+library(rattle)
+library(rpart)
+library(party)
+library(partykit)
+library(ggplot2)
+library(tune)
+library(TunePareto)
+library(caret)
+library(pROC)
+library(e1071)
+library(caret) #for machine learning models
+library(psych) ##for description of  data
+library(ggplot2) ##for data visualization
+library(caretEnsemble)##enables the creation of ensemble models
+library(tidyverse) ##for data manipulation
+library(mlbench)  ## for benchmarking ML Models
+library(flextable) ## to create and style tables
+library(mltools) #for hyperparameter tuning
+library(tictoc) #for determining the time taken for a model to run
+library(ROSE)  ## for random oversampling
+library(smotefamily) ## for smote sampling
+library(ROCR) ##For ROC curve
+library(iml)
+library(lime)
+```
+
+####Load the Health Data you want to work on
+```{r}
+mortality <- read.csv("child_mortality_data.csv", header = TRUE)
+head(mortality)
+attach(mortality)
+```
+
+
+# DATA PREPARATION
+## Check for Missing Values
+```{r}
+missing_data = as.data.frame(colSums(is.na(mortality)))
+names(missing_data) <- "Missing"
+missing_data
+```
+
+### View the Structure of the data
+```{r}
+str(mortality)
+```
+
+### Check for Missing values
+```{r}
+missing_data = as.data.frame(colSums(is.na(default)))
+names(missing_data) <- "Missing"
+missing_data
+```
+
+
+### View the Dimension of the Prepared Data
+```{r}
+dim(mortality)
+```
+
+### Descriptive Statistics
+```{r}
+library(psych)
+describeBy(mortality)
+```
+
+```{r}
+NAMES <- as.data.frame(names(mortality))
+names(NAMES)<- "NAMES"
+NAMES
+```
+
+```{r}
+frq(mortality, Mortality)
+```
+
+## Note: For the purpose of this training, 
+it is assumed that the data is already clean and preprocessed 
+
+###Rename the classes of the Target variable and plot it to determine imbalance
+```{r, fig.height=5, fig.width=6}
+mortality$Mortality <- factor(mortality$Mortality, 
+                 levels = c(0,1), 
+                 labels = c('No', 'Yes'))
+```
+
+### Frequency Distribution Table for Hypertension
+```{r}
+library(sjmisc)
+frq(mortality, Mortality)
+```
+
+### Plot the Results using Bar Plot
+```{r, fig.height=5, width =9}
+###Plot Target Variable
+plot(mortality$Mortality, names= c('No', 'Yes'), col=c(3,2), 
+     ylim=c(0, 1200),
+     ylab='Respondent', xlab='Mortality Prediction',
+     main = "Bar Graph of Mortality Prediction")
+box()
+```
+
+
+## Or use ggplot 
+```{r}
+ggplot(mortality, aes(x = Mortality, fill = Mortality)) + 
+  geom_bar() + 
+  labs(x = "Mortality", y = "Count")+ 
+  scale_fill_manual(values = c("darkgreen", "red"))
+```
+
+
+### Features Importance Plot
+```{r, fig.height=9, fig.width=10}
+#png("Features Plot.png", height = 800, width = 1000)
+featurePlot(x = mortality[, -which(names(mortality) == "Mortality")],   # Predictors
+            y = mortality$Mortality,                               # Target variable
+            plot = "box",                                       # Type of plot (e.g., "box", "density", "scatter")
+            #strip = strip.custom(strip.names = TRUE),            # Add strip labels
+            scales = list(x = list(relation = "free"),           # Scales for x-axis
+                          y = list(relation = "free")), main = "Visual Comparison of Feature Distributions Across Mortality Rate")          # Scales for y-axis
+#dev.off()
+
+```
+
+## Inferential Statistics
+```{r}
+tbl_summary(mortality, 
+            by = Mortality)%>%
+  add_ci()%>%
+  add_p()
+```
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

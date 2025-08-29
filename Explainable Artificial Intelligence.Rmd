@@ -1,0 +1,109 @@
+---
+title: "Explainable Artificial Intelligence"
+author: "Lumumba Wandera Victor"
+date: "`r Sys.Date()`"
+output:
+  word_document: default
+  html_document: default
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, 
+                      message = FALSE, 
+                      warning = FALSE, 
+                      fig.width = 8, 
+                      fig.height = 6,
+                      comment = NA,
+                      dpi = 300)
+```
+
+## **2.6 Explainable Artificial Intelligence (XAI)**
+
+Machine learning models, particularly ensemble or complex models, often act as “black boxes.” Explainable AI (XAI) techniques provide interpretability by quantifying the contribution of each feature to the predicted outcome ($Mortality = 1$).
+
+Let the trained model be $f_\theta(X)$, where $X = \{x_1, x_2, ..., x_p\}$ is the feature vector of neonatal, maternal, healthcare, and socioeconomic predictors. The predicted probability is $\hat{y} = f_\theta(X)$.
+
+### **I. Feature Importance (FI)**
+
+**Concept:** Measures the contribution of each predictor $x_j$ to the overall model performance.
+
+**For Tree-based Models (RF, XGBoost):**
+
+* Compute impurity reduction (Gini, Entropy) for each split involving $x_j$.
+* Aggregate over all trees:
+
+$$
+FI_j = \frac{1}{T} \sum_{t=1}^{T} \sum_{s \in S_t} \Delta I(s) \cdot \mathbf{1}_{\{x_s = x_j\}}
+$$
+
+Where:
+
+* $T$ = total number of trees
+* $S_t$ = set of splits in tree $t$
+* $\Delta I(s)$ = decrease in node impurity from split $s$
+* $\mathbf{1}_{\{x_s = x_j\}}$ = indicator if split uses feature $x_j$
+
+**For Logistic Regression:**
+
+* Feature importance = magnitude of standardized coefficient $|\beta_j|$, representing effect on log-odds:
+
+$$
+\text{Log-Odds Change: } \Delta \log \left(\frac{P(Y=1)}{1-P(Y=1)}\right) = \beta_j \Delta x_j
+$$
+
+### **II. Model Breakdown Analysis**
+
+**Concept:** Decompose individual predictions to understand feature contributions at a single-instance level.
+
+* Let $\hat{y}_i = f_\theta(x_i)$ for neonate $i$.
+* For additive models (or approximations in tree ensembles):
+
+$$
+\hat{y}_i = f_0 + \sum_{j=1}^p \phi_j^{(i)}
+$$
+
+Where:
+
+* $f_0$ = baseline prediction (average mortality risk)
+* $\phi_j^{(i)}$ = contribution of feature $x_j$ to the prediction of instance $i$
+* Sum over all features + baseline gives final predicted probability.
+
+Mathematically, it can be computed as **Shapley values** (see next section) or **partial dependence contributions**.
+
+### **III. SHapley Additive exPlanations (SHAP)**
+
+**Concept:** Provides fair allocation of contribution of each feature to the prediction, based on cooperative game theory.
+
+**Shapley Value for feature $j$ in instance $i$:**
+
+$$
+\phi_j^{(i)} = \sum_{S \subseteq F \setminus \{j\}} \frac{|S|! \, (|F|-|S|-1)!}{|F|!} \left[ f_{S \cup \{j\}}(x_{S \cup \{j\}}) - f_S(x_S) \right]
+$$
+
+Where:
+
+* $F$ = set of all features
+* $S$ = subset of features excluding $j$
+* $f_S(x_S)$ = model prediction using only features in $S$
+* Factor $\frac{|S|! \, (|F|-|S|-1)!}{|F|!}$ ensures **all possible orderings** of feature addition are considered.
+
+**Interpretation:**
+
+* $\phi_j^{(i)} > 0$ → feature $x_j$ increases predicted neonatal death risk for instance $i$.
+* $\phi_j^{(i)} < 0$ → feature $x_j$ decreases predicted risk.
+
+**Aggregate Feature Importance:**
+
+$$
+FI_j = \frac{1}{N} \sum_{i=1}^{N} |\phi_j^{(i)}|
+$$
+
+* Gives global ranking of features across all neonates.
+
+### **Summary**
+
+* **Feature Importance (FI):** Global contribution of predictors to model.
+* **Model Breakdown Analysis:** Instance-level decomposition of predictions.
+* **SHAP Values:** Fairly attribute prediction impact of each feature using combinatorial contributions.
+
+These XAI techniques allow clinicians to see **why a neonate is classified as high-risk**, e.g., low birth weight ($x_j = Birth\_Weight\_kg$), preterm gestational age, poor maternal nutrition, or insufficient prenatal visits.

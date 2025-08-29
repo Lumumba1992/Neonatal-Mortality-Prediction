@@ -1,0 +1,204 @@
+---
+title: "Machine Learning Model Estimation"
+author: "Lumumba Wandera Victor"
+date: "`r Sys.Date()`"
+output:
+  word_document: default
+  html_document: default
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE, comment = NA,
+                      fig.height = "300px", fig.width = "100%", dpi = 300)
+```
+
+# Machine Learning Model Fitting
+
+## I. Binary Logistic Regression Model
+
+The logistic regression estimates the probability of mortality $Y \in \{0,1\}$ given predictors $X = (x_1, x_2, ..., x_p)$, where $p$ = total number of predictors.
+
+**Model Formulation:**
+
+$$
+P(Y=1 \mid X) = \pi(X) = \frac{1}{1 + e^{-(\beta_0 + \beta_1 x_1 + \beta_2 x_2 + \cdots + \beta_p x_p)}}
+$$
+
+* $\beta_0$ = intercept
+* $\beta_j$ = regression coefficient for predictor $x_j$ (e.g., maternal age, birth weight, Apgar score, etc.)
+
+**Log-likelihood Function:**
+
+$$
+\mathcal{L}(\beta) = \sum_{i=1}^n \left[ y_i \log \pi(x_i) + (1-y_i)\log(1-\pi(x_i)) \right]
+$$
+
+**Estimation:**
+
+* Coefficients $\beta$ are estimated via **Maximum Likelihood Estimation (MLE)**.
+* Iteratively optimized using **Newton-Raphson** or **Iteratively Reweighted Least Squares (IRLS)**.
+
+## II. K-Nearest Neighbors (KNN)
+
+**Concept:** Classifies a newborn’s survival based on the class of its $k$-nearest neighbors in feature space.
+
+**Distance Metric (Euclidean for continuous, Hamming for categorical):**
+
+$$
+d(x_i, x_j) = \sqrt{\sum_{m=1}^{p} w_m (x_{im} - x_{jm})^2}
+$$
+
+* $w_m$ = weight assigned to each predictor (can normalize, e.g., maternal age in years vs Apgar score scale).
+
+**Prediction Rule:**
+
+$$
+\hat{Y}(x) = \text{mode}\{ Y_i : x_i \in N_k(x) \}
+$$
+
+* $N_k(x)$ = set of $k$ nearest neighbors to $x$.
+
+**Probability Estimate:**
+
+$$
+\hat{P}(Y=1 \mid x) = \frac{1}{k} \sum_{x_i \in N_k(x)} I(Y_i=1)
+$$
+
+## III. Support Vector Machines (SVM)
+
+**Objective:** Find a hyperplane separating mortality vs survival with maximum margin.
+
+**Linear SVM:**
+
+$$
+f(x) = w^T x + b
+$$
+
+* Predict mortality if $f(x) \geq 0$, survival if $f(x) < 0$.
+
+**Optimization Problem:**
+
+$$
+\min_{w,b,\xi} \ \frac{1}{2} \|w\|^2 + C \sum_{i=1}^n \xi_i
+$$
+
+subject to:
+
+$$
+y_i (w^T x_i + b) \geq 1 - \xi_i, \quad \xi_i \geq 0
+$$
+
+* $C$ = penalty parameter
+* $\xi_i$ = slack variables (for misclassifications)
+
+**Kernel Trick (for nonlinear relationships):**
+
+$$
+K(x_i, x_j) = \phi(x_i)^T \phi(x_j)
+$$
+
+Common kernels: Polynomial, RBF (Gaussian).
+
+## IV. Naïve Bayes
+
+**Assumption:** Predictors are conditionally independent given the outcome.
+
+**Bayes’ Theorem:**
+
+$$
+P(Y=1 \mid X) = \frac{P(Y=1) \prod_{j=1}^p P(x_j \mid Y=1)}{\sum_{y \in \{0,1\}} P(Y=y) \prod_{j=1}^p P(x_j \mid Y=y)}
+$$
+
+* $P(Y=1)$ = prior neonatal death probability (estimated from data).
+* $P(x_j \mid Y)$ modeled as:
+
+  * Gaussian (for continuous, e.g., Birth\_Weight\_kg, Maternal\_Age).
+  * Multinomial/Bernoulli (for categorical, e.g., Skilled\_Birth\_Attendant).
+
+**Gaussian Example:**
+
+$$
+P(x_j \mid Y=y) = \frac{1}{\sqrt{2\pi \sigma_{jy}^2}} \exp \left( -\frac{(x_j - \mu_{jy})^2}{2\sigma_{jy}^2} \right)
+$$
+
+## V. Random Forest
+
+**Ensemble of Decision Trees** with bootstrapped samples and random feature selection.
+
+**Tree Splitting Criterion (Gini Impurity):**
+
+$$
+G(t) = 1 - \sum_{k=0}^1 p_{tk}^2
+$$
+
+* $p_{tk}$ = proportion of class $k$ at node $t$.
+
+**Information Gain for Split:**
+
+$$
+\Delta G = G(parent) - \left( \frac{n_L}{n} G(L) + \frac{n_R}{n} G(R) \right)
+$$
+
+* $n_L, n_R$ = samples left/right of split.
+
+**Randomization:**
+
+* Each tree trained on a bootstrap sample.
+* At each split, only a random subset of predictors considered.
+
+**Final Prediction:**
+
+$$
+\hat{P}(Y=1 \mid x) = \frac{1}{B} \sum_{b=1}^B h_b(x)
+$$
+
+* $h_b(x)$ = predicted class probability from tree $b$.
+
+## VI. Extreme Gradient Boosting (XGBoost)
+
+**Boosting Framework:** Sequentially adds weak learners (decision trees) to minimize loss.
+
+**Prediction Function:**
+
+$$
+\hat{y}_i = \sum_{k=1}^K f_k(x_i), \quad f_k \in \mathcal{F}
+$$
+
+* $f_k$ = regression tree, $K$ = number of trees.
+
+**Objective Function:**
+
+$$
+\mathcal{L}(\phi) = \sum_{i=1}^n l(y_i, \hat{y}_i) + \sum_{k=1}^K \Omega(f_k)
+$$
+
+Where:
+
+* $l(y_i, \hat{y}_i)$ = logistic loss:
+
+  $$
+  l(y_i, \hat{y}_i) = -\left[ y_i \log \hat{p}_i + (1-y_i)\log(1-\hat{p}_i) \right]
+  $$
+* Regularization term:
+
+  $$
+  \Omega(f) = \gamma T + \frac{1}{2} \lambda \|w\|^2
+  $$
+
+  * $T$ = number of leaves,
+  * $w$ = leaf weights,
+  * $\gamma, \lambda$ = regularization hyperparameters.
+
+**Gradient and Hessian Computation:**
+At each iteration:
+
+$$
+g_i = \frac{\partial l(y_i, \hat{y}_i)}{\partial \hat{y}_i}, \quad h_i = \frac{\partial^2 l(y_i, \hat{y}_i)}{\partial \hat{y}_i^2}
+$$
+
+Tree splits chosen to maximize **Gain**:
+
+$$
+\text{Gain} = \frac{1}{2} \left[ \frac{(\sum_{i \in L} g_i)^2}{\sum_{i \in L} h_i + \lambda} + \frac{(\sum_{i \in R} g_i)^2}{\sum_{i \in R} h_i + \lambda} - \frac{(\sum_{i \in I} g_i)^2}{\sum_{i \in I} h_i + \lambda} \right] - \gamma
+$$
+

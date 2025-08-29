@@ -1,0 +1,122 @@
+---
+title: "Cross Validation and Data Partitioning"
+author: "Lumumba Wandera Victor"
+date: "`r Sys.Date()`"
+output:
+  word_document: default
+  html_document: default
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, warning = FALSE, message = FALSE, fig.height = 6, fig.width = 6,
+                      comment = NA, dpi = 300, fig.retina = 2)
+```
+
+
+### **2.3.1 Train Control Scheme: Data Partitioning and Cross-Validation**
+
+#### (A) Notation
+
+Let the labeled dataset be
+
+$$
+D=\{(x_i,y_i)\}_{i=1}^{N},\quad x_i\in\mathbb{R}^p,\; y_i\in\{0,1\}.
+$$
+
+Let $N_c=\sum_{i=1}^N \mathbf{1}(y_i=c)$ and $\pi_c=N_c/N$ be class counts and priors for $c\in\{0,1\}$.
+
+
+#### (B) Stratified 70/30 Hold-Out Split
+
+We construct index sets $I=\{1,\dots,N\}$, $I_{\text{tr}}$ (train) and $I_{\text{te}}$ (test) with $|I_{\text{tr}}|=n_{\text{tr}}=\lfloor 0.7N\rfloor$, $|I_{\text{te}}|=N-n_{\text{tr}}$.
+
+**Stratified allocation per class.** For each class $c\in\{0,1\}$,
+
+$$
+n_{\text{tr},c}=\left\lfloor 0.7\,N_c \right\rceil,\qquad
+n_{\text{te},c}=N_c-n_{\text{tr},c},
+$$
+
+where $\lfloor\cdot\rceil$ denotes rounding with tie-breaks chosen to ensure $\sum_c n_{\text{tr},c}=n_{\text{tr}}$. Let $I_c=\{i\in I: y_i=c\}$. Draw without replacement:
+
+$$
+I_{\text{tr},c}\sim \text{Unif}\Big(\{S\subset I_c:\ |S|=n_{\text{tr},c}\}\Big),\quad
+I_{\text{te},c}=I_c\setminus I_{\text{tr},c}.
+$$
+
+Then set $I_{\text{tr}}=\bigcup_c I_{\text{tr},c}$, $I_{\text{te}}=\bigcup_c I_{\text{te},c}$.
+
+**Preservation of priors (in expectation).** Under this stratified sampling,
+
+$$
+\mathbb{E}\left[\hat{\pi}_{\text{tr},c}\right]=\frac{n_{\text{tr},c}}{n_{\text{tr}}}\approx \pi_c,\qquad
+\mathbb{E}\left[\hat{\pi}_{\text{te},c}\right]=\frac{n_{\text{te},c}}{n_{\text{te}}}\approx \pi_c,
+$$
+
+so class proportions are preserved up to rounding.
+
+We then form $X_{\text{tr}}=\{x_i:i\in I_{\text{tr}}\}$, $y_{\text{tr}}=\{y_i:i\in I_{\text{tr}}\}$, and $X_{\text{te}},y_{\text{te}}$ analogously.
+
+**Leakage control for preprocessing.** Any preprocessing map $g$ (e.g., standardization, imputation, encoding) must be **fitted on** $X_{\text{tr}}$ only and applied to both $X_{\text{tr}}$ and $X_{\text{te}}$. Example for standardization of feature $j$:
+
+$$
+\mu_j=\frac{1}{n_{\text{tr}}}\sum_{i\in I_{\text{tr}}} x_{ij},\quad
+\sigma_j=\sqrt{\frac{1}{n_{\text{tr}}-1}\sum_{i\in I_{\text{tr}}}(x_{ij}-\mu_j)^2},\quad
+\tilde{x}_{ij}=\frac{x_{ij}-\mu_j}{\sigma_j}.
+$$
+
+
+#### (C) Repeated Stratified $K$-Fold Cross-Validation on Training Set
+
+All CV is performed **only on $D_{\text{tr}}$**. Let $K=10$ folds and $R=5$ repeats. For repeat $r\in\{1,\dots,R\}$:
+
+1. **Fold construction (stratified).** For each class $c$, randomly permute $I_{\text{tr},c}$ and split into $K$ disjoint folds of sizes as equal as possible:
+
+$$
+I^{(r)}_{\text{val},k,c}\subset I_{\text{tr},c},\quad k=1,\dots,K,\quad
+\bigcup_{k=1}^K I^{(r)}_{\text{val},k,c}=I_{\text{tr},c},\quad
+I^{(r)}_{\text{val},k,c}\cap I^{(r)}_{\text{val},k',c}=\varnothing\ (k\neq k').
+$$
+
+Validation fold $k$ is $I^{(r)}_{\text{val},k}=\bigcup_c I^{(r)}_{\text{val},k,c}$, and the corresponding training fold is
+
+$$
+I^{(r)}_{\text{tr},k}=I_{\text{tr}}\setminus I^{(r)}_{\text{val},k}.
+$$
+
+2. **Within-fold preprocessing without leakage.** Fit $g^{(r,k)}$ using only $X_{I^{(r)}_{\text{tr},k}}$ (e.g., compute $\mu_j^{(r,k)},\sigma_j^{(r,k)}$ as above), then transform both training and validation data with $g^{(r,k)}$.
+
+3. **Model fitting and fold-wise predictions.** Fit a model $f^{(r,k)}$ on $(X_{I^{(r)}_{\text{tr},k}},y_{I^{(r)}_{\text{tr},k}})$. Obtain out-of-fold predictions for all $i\in I^{(r)}_{\text{val},k}$:
+
+$$
+\hat{y}^{(r)}_i=f^{(r,k)}\!\left(g^{(r,k)}(x_i)\right).
+$$
+
+Let $\ell(\cdot,\cdot)$ be a generic loss (left unspecified here; metrics are addressed later). The **repeat-level CV empirical risk** aggregates over all out-of-fold predictions in repeat $r$:
+
+$$
+\widehat{R}_{\text{CV}}^{(r)}=\frac{1}{n_{\text{tr}}}\sum_{k=1}^{K}\ \sum_{i\in I^{(r)}_{\text{val},k}} \ell\!\left(\hat{y}^{(r)}_i,\,y_i\right).
+$$
+
+4. **Aggregation across repeats.** The **repeated-CV estimate** is the average over repeats:
+
+$$
+\widehat{R}_{\text{RCV}}=\frac{1}{R}\sum_{r=1}^{R}\widehat{R}_{\text{CV}}^{(r)}.
+$$
+
+5. **Sampling variability across repeats (optional reporting for later).**
+   A simple across-repeat variance estimator is
+
+$$
+\widehat{\mathrm{Var}}\!\left(\widehat{R}_{\text{RCV}}\right)=\frac{1}{R(R-1)}\sum_{r=1}^{R}\left(\widehat{R}_{\text{CV}}^{(r)}-\widehat{R}_{\text{RCV}}\right)^2,
+$$
+
+with standard error $\widehat{\mathrm{SE}}=\sqrt{\widehat{\mathrm{Var}}(\widehat{R}_{\text{RCV}})}$. (Confidence intervals and specific losses will be introduced alongside performance metrics later.)
+
+**Notes.**
+
+* Fold sizes: letting $n_{\text{tr},k}\approx \lfloor n_{\text{tr}}/K\rfloor$, the class counts per fold satisfy $n_{\text{tr},k,c}\approx \pi_c\,n_{\text{tr},k}$ up to rounding.
+* New random permutations are drawn for each repeat $r$ to de-correlate folds and stabilize $\widehat{R}_{\text{RCV}}$.
+* Any transformation that “learns” from data (imputation, scaling, PCA, etc.) is refit **within each fold** on $I^{(r)}_{\text{tr},k}$ to prevent leakage into $I^{(r)}_{\text{val},k}$.
+
+

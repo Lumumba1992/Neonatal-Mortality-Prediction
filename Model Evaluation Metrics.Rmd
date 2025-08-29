@@ -1,0 +1,82 @@
+---
+title: "Model Evaluation Metrics"
+author: "Lumumba Wandera Victor"
+date: "`r Sys.Date()`"
+output:
+  word_document: default
+  html_document: default
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, 
+                      message = FALSE, 
+                      warning = FALSE, 
+                      fig.width = 8, 
+                      fig.height = 6,
+                      comment = NA,
+                      dpi = 300,
+                      cache = TRUE)
+```
+
+### **Model Evaluation Metrics**
+
+Let:
+
+* $TP$ = True Positives (predicted death, actual death)
+* $TN$ = True Negatives (predicted survival, actual survival)
+* $FP$ = False Positives (predicted death, actual survival)
+* $FN$ = False Negatives (predicted survival, actual death)
+
+#### **1. Accuracy**
+
+Proportion of correctly predicted outcomes:
+
+$$
+\text{Accuracy} = \frac{TP + TN}{TP + TN + FP + FN}
+$$
+
+#### **2. Sensitivity (Recall / True Positive Rate)**
+
+Proportion of actual deaths correctly predicted:
+
+$$
+\text{Sensitivity} = \frac{TP}{TP + FN}
+$$
+
+#### **3. Specificity (True Negative Rate)**
+
+Proportion of actual survivals correctly predicted:
+
+$$
+\text{Specificity} = \frac{TN}{TN + FP}
+$$
+
+#### **4. Precision (Positive Predictive Value)**
+
+Proportion of predicted deaths that were actual deaths:
+
+$$
+\text{Precision} = \frac{TP}{TP + FP}
+$$
+
+#### **5. F1-Score**
+
+Harmonic mean of Precision and Sensitivity:
+
+$$
+F1 = 2 \cdot \frac{\text{Precision} \cdot \text{Sensitivity}}{\text{Precision} + \text{Sensitivity}}
+$$
+
+#### **6. Area Under the Receiver Operating Characteristic Curve (AUC-ROC)**
+
+Probability that a randomly chosen death case is ranked higher than a randomly chosen survival case:
+
+$$
+\text{AUC} = \int_0^1 TPR(FPR^{-1}(t)) \, dt
+$$
+
+Where:
+
+* $TPR$ = True Positive Rate (Sensitivity)
+* $FPR = \frac{FP}{FP + TN}$ = False Positive Rate
+

@@ -1,0 +1,1180 @@
+---
+title: "Survival Analysis for Mortality Risk Assessment"
+author: '*LUMUMBA W. VICTOR*'
+date: "`r format(Sys.time(), '%B %d, %Y')`"
+output:
+  pdf_document:
+    toc: yes
+  html_document:
+    toc: yes
+    fig_width: 10
+    fig_height: 10
+  word_document:
+    toc: yes
+---
+
+\newpage
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, warning=FALSE,comment = NA, message=FALSE,
+                      fig.height=4, fig.width=6)
+```
+
+# --- 1. Load Required Libraries ----------------------------------------------
+```{r load-libraries}
+# Install if needed
+# install.packages(c("survival", "survminer", "randomForestSRC", "dplyr", 
+#                    "ggplot2", "tidyr", "rms", "Hmisc", "broom", "patchwork",
+#                    "vip", "shapper", "lubridate", "knitr", "kableExtra"))
+
+
+library(tidyr)
+library(rms)
+library(Hmisc)
+library(vip)
+library(shapper)
+library(lubridate)
+library(knitr)
+library(sjmisc)
+library(kableExtra)
+library(survival)     # Core survival analysis functions
+library(survminer)    # Publication‐ready survival plots (based on ggplot2)
+library(ggsurvfit)    # Alternative plotting of survfit objects
+library(gtsummary)    # Tables of model results
+library(tidyverse)    # Load functions for data manipulation and analysis
+library(readxl)       # Load data from excel
+library(broom)        # Convert statistical objects into tidy tibbles
+library(broom.helpers)
+library(flexsurv)     # Convenient fitting of flexible parametric survival models
+library(splines)      # Regression spline functions
+library(randomForestSRC) # Fast unified random forests for survival and regression
+library(caret)        # Tools for model evaluation
+library(muhaz)        # smooth hazard estimation
+library(bshazard)     # smooth hazard estimation
+library(Epi)          # required for bshazard
+library(ggplot2)      # Data visualization
+library(dplyr)        # Data manipulation
+library(xgboost)      # Extreme Gradient Boosting
+library(pROC)         # Receiver Operating Characteristic (ROC) analysis
+library(patchwork)    # Combine ggplots
+library(timeROC)      # Time-dependent ROC curves
+library(survival)     # Core survival analysis functions 
+library(randomForest) # Random Forests for classification and regression
+library(kableExtra)   # Enhanced tables in R Markdown
+library(pec)          # Prediction error curves for survival models
+library(naniar)       # Tools for visualizing and imputing missing data
+library(VIM)          # Visualization and Imputation of Missing Values
+library(mice)         # Multivariate Imputation by Chained Equations
+```
+
+```{r}
+# Set seed for reproducibility
+set.seed(123)
+
+```
+
+# --- 2. Load and Clean Data ------------------------------------------------
+
+```{r}
+# Read the raw CSV
+dat <- read.csv("mortality_survival_data.csv", header = TRUE)
+attach(dat)
+head(dat)
+```
+
+### Frequency Tables
+```{r}
+frq(dat$envi)
+```
+
+### Factor the Variables
+```{r}
+#dat$Mortality = factor(dat$Mortality, 
+ #                           levels = c(0,1), 
+  #                          labels = c("Survived", "Died"))
+dat$Socioeconomic_Status = factor(dat$Socioeconomic_Status, 
+                                 levels = 1:4, 
+                                 labels = c("Low", "Medium", "High", "Very High"))
+dat$Delivery_Method = factor(dat$Delivery_Method, 
+                             levels = 0:1, 
+                             labels = c("Vaginal", "Cesarean"))
+dat$Multiple_Birth = factor(dat$Multiple_Birth, 
+                            levels = 0:1, 
+                            labels = c("Singleton", "Multiple"))
+dat$Skilled_Birth_Attendant = factor(dat$Skilled_Birth_Attendant, 
+                                    levels = 0:1, 
+                                    labels = c("Absent", "Present"))
+dat$Smoking_During_Pregnancy = factor(dat$Smoking_During_Pregnancy, 
+                                      levels = 0:1, 
+                                      labels = c("Did not Smoke", "Smoked"))
+dat$Alcohol_Use_During_Pregnancy = factor(dat$Alcohol_Use_During_Pregnancy, 
+                                          levels = 0:1, 
+                                          labels = c("Did not Use", "Use"))
+dat$NICU_Admission = factor(dat$NICU_Admission, 
+                            levels = 0:1, 
+                            labels = c("Not admitted ", "Admitted"))
+dat$Type_of_Health_Facility = factor(dat$Type_of_Health_Facility, 
+                                     levels = c("public", "private", "rural_clinic"),
+                                     labels = c("Public", "Private", "Rural Clinic"))
+dat$Maternal_Chronic_Conditions = factor(dat$Maternal_Chronic_Conditions, 
+                                         levels = 0:1, 
+                                         labels = c("No Chronic Condition", "Have Chronic Condition"))
+dat$Maternal_Education_Level = factor(dat$Maternal_Education_Level, 
+                                      levels = 1:4, 
+                                      labels = c("None", "Primary", "Secondary", "Tertiary"))
+dat$Environmental_Exposure = factor(dat$Environmental_Exposure, 
+                                    levels = 0:1, 
+                                    labels = c("Not Exposed", "Exposed"))
+dat$History_of_Pregnancy_Complications = factor(dat$History_of_Pregnancy_Complications, 
+                                            levels = 0:1,
+                                            labels = c("No complication", "Have complication"))
+```
+
+## View the First Few Rows
+```{r}
+head(dat)
+```
+
+# Create survival object
+```{r}
+dat$surv_obj <- with(dat, Surv(Time, Mortality))
+```
+
+# Validate data
+```{r}
+cat("Dataset dimensions:", dim(dat), "\n")
+cat("Missing values:", sum(is.na(dat)), "\n")
+summary(dat[c("Birth_Weight_kg", "Gestational_Age_weeks", "Time", "Mortality")])
+```
+
+# Neonatal mortality rate
+```{r}
+mortality_rate <- mean(dat$Mortality) * 100
+cat("Neonatal Mortality Rate: ", round(mortality_rate, 2), "%\n")
+```
+
+# --- 3. Exploratory Data Analysis ------------------------------------------
+
+# Histogram of time-to-event
+```{r, fig.width=10, fig.height=8}
+p_time <- ggplot(dat, aes(x = Time, color = "blue")) +
+  geom_histogram(bins = 30, fill = "steelblue", alpha = 0.7) +
+  labs(title = "Distribution of Time to Event or Censoring", x = "Time (days)", y = "Frequency")
+p_time
+```
+
+# Birth weight vs gestational age
+```{r, fig.width=10, fig.height=8}
+p_bw_ga <- ggplot(dat, aes(x = Gestational_Age_weeks, y = Birth_Weight_kg, color = factor(Mortality))) +
+  geom_point(alpha = 0.6) +
+  scale_color_manual(values = c("0" = "gray", "1" = "red"), name = "Died") +
+  labs(title = "Birth Weight vs Gestational Age by Mortality", x = "Gestational Age (weeks)", y = "Birth Weight (kg)")
+p_bw_ga
+```
+
+# Combine plots
+```{r, fig.width=12, fig.height=6}
+p_time + p_bw_ga
+```
+
+# Correlation heatmap for continuous variables
+```{r, fig.width=10, fig.height=8}
+library(corrplot)
+cont_vars <- dat %>%
+  select(Maternal_Age, Prenatal_Visits, Birth_Weight_kg, Gestational_Age_weeks,
+         Maternal_Health_Score, Maternal_Nutrition_Score, Apgar_Score_5min,
+         Distance_to_Health_Facility_km, Partner_Support_Score, Time) %>%
+  cor(use = "complete.obs")
+corrplot(cont_vars, method = "color", 
+         type = "upper", 
+         tl.cex = 0.8,
+         addCoef.col = "black",
+         col = colorRampPalette(c("green", "white", "blue"))(200),
+         title = "Correlation Matrix of Continuous Variables",
+         mar = c(0,0,1,0))
+```
+
+## Descriptive statistics table
+•	Present baseline characteristics of the synthetic cohort (n ≈ 1,000).
+•	Table 1 format:
+o	Continuous variables: mean ± SD or median (IQR) — e.g., birth weight, gestational age, maternal age.
+o	Categorical variables: n (%) — e.g., delivery method, NICU admission, socioeconomic status.
+•	Report overall neonatal mortality rate and stratified by early (0–6 days) and late neonatal periods (7–28 days).
+•	Include missing data summary (if any introduced).
+Example:
+"The overall neonatal mortality rate was 22.3%, with 14.7% in the early neonatal period and 7.6% in the late period."
+
+```{r}
+library(gtsummary)
+
+tbl <- gtsummary::tbl_summary(
+  data = dat,
+  by = Mortality,
+  include = c(Maternal_Age, Prenatal_Visits, Birth_Weight_kg, 
+              Gestational_Age_weeks, Maternal_Health_Score, 
+              Maternal_Nutrition_Score,
+              Apgar_Score_5min, 
+              Distance_to_Health_Facility_km),
+  label = list(
+    Mortality = "Mortality, 1 = Died",
+    event = "Event (Death)"
+  ),
+  missing = "ifany",
+  missing_text = "Missing %",
+  missing_stat = "{p_miss}"
+) %>% 
+  gtsummary::bold_labels() %>% 
+  gtsummary::add_overall() %>% 
+  gtsummary::add_ci() %>%
+  gtsummary::add_p(test = list(
+    all_continuous() ~ "t.test"  # explicitly use t-test for continuous variables
+  ))
+
+# Print table
+tbl
+```
+
+### For categorical Variables
+```{r}
+gtsummary::tbl_summary(data = dat,
+                              by = Mortality,
+                              include = c(Socioeconomic_Status, Delivery_Method, 
+                                          Multiple_Birth, Skilled_Birth_Attendant,
+                                          Smoking_During_Pregnancy, Alcohol_Use_During_Pregnancy,
+                                          NICU_Admission, Type_of_Health_Facility,
+                                          Maternal_Chronic_Conditions, Maternal_Education_Level,
+                                          Environmental_Exposure, History_of_Pregnancy_Complications),
+                              label = list(Mortality = "Mortality, 1 = Died", 
+                                           event = "Event (Death)"),
+                              missing = "ifany",
+                              missing_text = "Missing %",
+                              missing_stat = "{p_miss}") %>% 
+  gtsummary::bold_labels() %>% 
+  gtsummary::add_overall() %>% 
+  gtsummary::add_ci() %>%
+  gtsummary::add_p()
+```
+
+
+##Report overall neonatal mortality rate and stratified by early (0–6 days) and late neonatal periods (7–28 days).
+```{r}
+library(dplyr)
+library(knitr)
+library(kableExtra)
+
+# Calculate counts and rates
+mortality_summary <- tibble(
+  Period = c("Overall (0–28 days)", "Early Neonatal (0–6 days)", "Late Neonatal (7–28 days)"),
+  Deaths = c(
+    sum(dat$Mortality, na.rm = TRUE),
+    sum(dat$Mortality[dat$Time >= 0 & dat$Time <= 6], na.rm = TRUE),
+    sum(dat$Mortality[dat$Time >= 7 & dat$Time <= 28], na.rm = TRUE)
+  ),
+  Total = c(nrow(dat),
+            sum(dat$Time >= 0 & dat$Time <= 6, na.rm = TRUE),
+            sum(dat$Time >= 7 & dat$Time <= 28, na.rm = TRUE))
+) %>%
+  mutate(
+    Mortality_Rate = round((Deaths / Total) * 100, 2)
+  )
+
+# Create nicely formatted table
+mortality_summary %>%
+  kable(
+    caption = "Table 2. Neonatal Mortality Rates Overall and by Early/Late Periods",
+    col.names = c("Neonatal Period", "Deaths", "Total Infants", "Mortality Rate (%)"),
+    align = "lccc"
+  ) %>%
+  kable_styling(full_width = FALSE, position = "center", bootstrap_options = c("striped", "hover"))
+```
+
+```{r}
+library(dplyr)
+library(knitr)
+library(kableExtra)
+
+# Define death periods
+early_death <- dat$Mortality == 1 & dat$Time <= 6
+late_death  <- dat$Mortality == 1 & dat$Time > 6 & dat$Time <= 28
+survived    <- dat$Mortality == 0
+
+# Counts
+total         <- nrow(dat)
+deaths_early  <- sum(early_death)
+deaths_late   <- sum(late_death)
+deaths_total  <- sum(dat$Mortality)
+survived_28   <- sum(survived)
+
+# At-risk for late period = those who survived day 0–6
+at_risk_late <- total - deaths_early
+
+# Mortality rates
+rate_overall <- (deaths_total / total) * 100
+rate_early   <- (deaths_early / total) * 100
+rate_late    <- (deaths_late / at_risk_late) * 100
+
+# Create summary table
+mortality_summary <- tibble(
+  `Neonatal Period`        = c("Overall (0–28 days)", "Early Neonatal (0–6 days)", "Late Neonatal (7–28 days)"),
+  `Deaths`                 = c(deaths_total, deaths_early, deaths_late),
+  `Total Infants at Risk`  = c(total, total, at_risk_late),
+  `Mortality Rate (%)`     = round(c(rate_overall, rate_early, rate_late), 2)
+)
+
+# Print nicely formatted table
+mortality_summary %>%
+  kable(
+    caption = "Table 2. Neonatal Mortality Rates Overall and by Early and Late Periods",
+    col.names = c("Neonatal Period", "Deaths", "Total Infants at Risk", "Mortality Rate (%)"),
+    align = "lccc"
+  ) %>%
+  kable_styling(full_width = FALSE, position = "center", bootstrap_options = c("striped", "hover"))
+```
+
+
+```{r}
+library(dplyr)
+library(knitr)
+library(kableExtra)
+library(binom)
+
+# Define death periods
+early_death      <- dat$Mortality == 1 & dat$Time <= 6
+late_death       <- dat$Mortality == 1 & dat$Time > 6 & dat$Time <= 28
+post_neonatal    <- dat$Mortality == 1 & dat$Time > 28
+
+# Counts
+total            <- nrow(dat)
+deaths_early     <- sum(early_death)
+deaths_late      <- sum(late_death)
+deaths_post      <- sum(post_neonatal)
+deaths_total     <- deaths_early + deaths_late + deaths_post
+
+# At-risk populations
+at_risk_late     <- total - deaths_early
+at_risk_post     <- total - deaths_early - deaths_late
+
+# Mortality rates (%)
+rate_early       <- deaths_early / total * 100
+rate_late        <- deaths_late / at_risk_late * 100
+rate_post        <- deaths_post / at_risk_post * 100
+rate_overall     <- deaths_total / total * 100
+
+# 95% CI using binomial exact
+ci_early    <- binom.confint(deaths_early, total, method="exact")[,c("lower","upper")]
+ci_late     <- binom.confint(deaths_late, at_risk_late, method="exact")[,c("lower","upper")]
+ci_post     <- binom.confint(deaths_post, at_risk_post, method="exact")[,c("lower","upper")]
+ci_overall  <- binom.confint(deaths_total, total, method="exact")[,c("lower","upper")]
+
+# Create table
+mortality_table <- tibble(
+  `Period`                = c("Early Neonatal (0–6 days)",
+                              "Late Neonatal (7–28 days)",
+                              "Post-Neonatal (>28 days)",
+                              "Overall"),
+  `Deaths`                = c(deaths_early, deaths_late, deaths_post, deaths_total),
+  `Infants at Risk`       = c(total, at_risk_late, at_risk_post, total),
+  `Mortality Rate (%)`     = round(c(rate_early, rate_late, rate_post, rate_overall), 2),
+  `95% CI`                = c(
+    paste0(round(100*ci_early[1],1), "-", round(100*ci_early[2],1)),
+    paste0(round(100*ci_late[1],1), "-", round(100*ci_late[2],1)),
+    paste0(round(100*ci_post[1],1), "-", round(100*ci_post[2],1)),
+    paste0(round(100*ci_overall[1],1), "-", round(100*ci_overall[2],1))
+  )
+)
+
+# Print nicely formatted table
+mortality_table %>%
+  kable(
+    caption = "Table: Neonatal and Post-Neonatal Mortality Rates",
+    col.names = c("Period", "Deaths", "Infants at Risk", "Mortality Rate (%)", "95% CI"),
+    align = "lcccc"
+  ) %>%
+  kable_styling(full_width = FALSE, position = "center", bootstrap_options = c("striped", "hover"))
+```
+
+# --- 4. Kaplan–Meier Estimator ---------------------------------------------
+
+# Overall survival
+```{r, fig.width=20, fig.height=8}
+km_all <- survfit(surv_obj ~ 1, data = dat)
+ggsurv <- ggsurvplot(km_all, data = dat,
+                     title = "Overall Neonatal Survival",
+                     legend = "none",
+                     risk.table = TRUE,
+                     tables.height = 0.2,
+                     break.time.by = 7)
+ggsurv
+```
+
+# By key risk factors
+```{r, fig.width=20, fig.height=8}
+km_all <- survfit(surv_obj ~ Type_of_Health_Facility, data = dat)
+ggsurv <- ggsurvplot(km_all, data = dat,
+                     title = "Overall Neonatal Survival",
+                     legend = "none",
+                     risk.table = TRUE,
+                     tables.height = 0.2,
+                     break.time.by = 7)
+ggsurv
+```
+
+```{r}
+km_nicu <- survfit(surv_obj ~ NICU_Admission, data = dat)
+p_kmn_1 <- ggsurvplot(km_nicu, data = dat, pval = TRUE,
+                    title = "Survival by NICU Admission",
+                    palette = c("darkgray", "red"))$plot
+p_kmn_1
+```
+
+```{r}
+km_multi <- survfit(surv_obj ~ Delivery_Method, data = dat)
+p_kmn_2 <- ggsurvplot(km_multi, data = dat, pval = TRUE,
+                    title = "Survival by Delivery Method",
+                    palette = c("darkgray", "red"))$plot
+p_kmn_2
+```
+
+```{r}
+km_multi <- survfit(surv_obj ~ Socioeconomic_Status, data = dat)
+p_kmn_3 <- ggsurvplot(km_multi, data = dat, pval = TRUE,
+                    title = "Survival by Social Economic Status",
+                    palette = c("darkgray", "red","blue","green"))$plot
+p_kmn_3
+```
+
+```{r}
+km_multi <- survfit(surv_obj ~ Multiple_Birth, data = dat)
+p_kmn_4 <- ggsurvplot(km_multi, data = dat, pval = TRUE,
+                    title = "Survival by Number of Births",
+                    palette = c("darkgray", "red"))$plot
+p_kmn_4
+```
+
+```{r}
+km_multi <- survfit(surv_obj ~ Skilled_Birth_Attendant, data = dat)
+p_kmn_5 <- ggsurvplot(km_multi, data = dat, pval = TRUE,
+                    title = "Survival by Presence of Skilled Birth Attendant",
+                    palette = c("darkgray", "red"))$plot
+p_kmn_5
+```
+
+## Put the Five Plots Together
+```{r, fig.width=20, fig.height=15}
+library(patchwork)
+(p_kmn_1 | p_kmn_2) / (p_kmn_3 | p_kmn_4) / p_kmn_5 + 
+  plot_annotation(title = "Kaplan-Meier Survival Curves by Key Risk Factors",
+                  theme = theme(plot.title = element_text(hjust = 0.5, size = 16)))
+```
+
+# Combine KM plots
+```{r, fig.width=12, fig.height=6}
+p_kmn_1 + p_kmn_2
+```
+
+# Log-rank tests
+```{r}
+cat("Log-rank test (NICU):")
+print(survdiff(surv_obj ~ NICU_Admission, data = dat))
+
+cat("Log-rank test (Delivery Method):")
+print(survdiff(surv_obj ~ Delivery_Method, data = dat))
+
+cat("Log-rank test (Socioeconomic Status):")
+print(survdiff(surv_obj ~ Socioeconomic_Status, data = dat))
+
+cat("Log-rank test (Skilled Birth Attendant):")
+print(survdiff(surv_obj ~ Skilled_Birth_Attendant, data = dat))
+
+cat("Log-rank test (Multiple Birth):")
+print(survdiff(surv_obj ~ Multiple_Birth, data = dat))
+```
+
+
+## Highlight significant differences at 14 and 28 days.
+```{r}
+dat2<-read.csv("mortality_survival_data.csv", header = TRUE)
+attach(dat2)
+dat2$NICU_Admission = factor(dat2$NICU_Admission, 
+                            levels = 0:1, 
+                            labels = c("No", "Yes"))
+```
+
+```{r, fig.width=14, fig.height=9}
+library(survival)
+library(survminer)
+
+# Kaplan–Meier survival object
+surv_obj <- Surv(Time, Mortality)
+
+# Fit KM curve by NICU Admission
+fit <- survfit(surv_obj ~ NICU_Admission, data = dat2)
+
+# Plot survival curves with 14 and 28-day vertical lines
+plot_km <- ggsurvplot(
+  fit,
+  data = dat2,
+  risk.table = TRUE,
+  pval = TRUE,
+  conf.int = TRUE,
+  xlim = c(0, 60),
+  break.time.by = 7,
+  ggtheme = theme_minimal(),
+  surv.median.line = "hv"
+)
+
+# Add vertical reference lines
+plot_km$plot <- plot_km$plot +
+  geom_vline(xintercept = c(14, 28), linetype = "dashed", color = "red") +
+  annotate("text", x = 14, y = 0.9, label = "Day 14", color = "red", angle = 90, vjust = -0.5) +
+  annotate("text", x = 28, y = 0.9, label = "Day 28", color = "red", angle = 90, vjust = -0.5)
+
+print(plot_km)
+
+# Survival probabilities at 14 and 28 days by group
+summary_14 <- summary(fit, times = 14)
+summary_28 <- summary(fit, times = 28)
+
+cat("Survival probabilities at Day 14:\n")
+print(data.frame(Group = summary_14$strata, Survival = summary_14$surv))
+
+cat("\nSurvival probabilities at Day 28:\n")
+print(data.frame(Group = summary_28$strata, Survival = summary_28$surv))
+
+# Log-rank test (check your grouping variable!)
+logrank_test <- survdiff(surv_obj ~ NICU_Admission, data = dat2)
+print(logrank_test)
+
+```
+
+
+# --- 5. Cox Proportional Hazards Model -------------------------------------
+
+# Full multivariable Cox model
+```{r}
+cox_full <- coxph(surv_obj ~ 
+                    Maternal_Age +
+                    Prenatal_Visits +
+                    Birth_Weight_kg +
+                    Gestational_Age_weeks +
+                    Maternal_Health_Score +
+                    Socioeconomic_Status +
+                    Delivery_Method +
+                    Multiple_Birth +
+                    Maternal_Nutrition_Score +
+                    Maternal_Chronic_Conditions +
+                    Skilled_Birth_Attendant +
+                    Maternal_Education_Level +
+                    Smoking_During_Pregnancy +
+                    Alcohol_Use_During_Pregnancy +
+                    Apgar_Score_5min +
+                    NICU_Admission +
+                    Distance_to_Health_Facility_km,
+                  data = dat, method = "breslow", x = TRUE, y = TRUE)
+```
+
+# Model summary
+```{r}
+summary(cox_full)
+```
+
+```{r}
+library(broom)
+library(dplyr)
+library(knitr)
+library(kableExtra)
+
+# Fit model (already done in your case, assuming stored as cox_model)
+# cox_model <- coxph(...)
+
+# Extract tidy results
+cox_results <- tidy(cox_full, exponentiate = TRUE, conf.int = TRUE)
+
+# Format table
+cox_table <- cox_results %>%
+  mutate(
+    HR = round(estimate, 3),
+    `95% CI` = paste0(round(conf.low, 3), " – ", round(conf.high, 3)),
+    p.value = ifelse(p.value < 0.001, "<0.001", round(p.value, 3))
+  ) %>%
+  select(term, HR, `95% CI`, p.value) %>%
+  rename(Variable = term)
+
+# Nicely formatted table
+cox_table %>%
+  kable(
+    caption = "Table X. Multivariable Cox Proportional Hazards Model for Neonatal Mortality",
+    col.names = c("Variable", "Hazard Ratio (HR)", "95% CI", "p-value"),
+    align = "lccc",
+    booktabs = TRUE
+  ) %>%
+  kable_styling(full_width = FALSE, position = "center", bootstrap_options = c("striped", "hover")) %>%
+  row_spec(which(cox_table$p.value %in% c("<0.001", "0.001", "0.002", "0.003", "0.004", "0.005")), bold = TRUE)  # bold significant rows
+```
+
+```{r}
+# Tidy the Cox model with confidence intervals
+cox_results <- tidy(cox_full, conf.int = TRUE, conf.level = 0.95)
+
+# Format the table
+final_table <- cox_results %>%
+  mutate(
+    Coefficient = round(estimate, 4),
+    `exp(Coefficient)` = round(exp(estimate), 4),
+    `Hazard Ratio` = round(estimate, 4),  # Same as Coefficient but kept separate if needed
+    SE = round(std.error, 4),
+    `Z-value` = round(statistic, 3),
+    `95% CI Lower` = round(conf.low, 4),
+    `95% CI Upper` = round(conf.high, 4),
+    `P-value` = signif(p.value, 3)
+  ) %>%
+  select(term, Coefficient, `exp(Coefficient)`, SE, `Z-value`,
+         `95% CI Lower`, `95% CI Upper`, `P-value`)
+
+# Rename first column
+colnames(final_table)[1] <- "Variable"
+
+# Create a nice HTML table
+final_table %>%
+  kable("html", caption = "Cox Proportional Hazards Regression Results") %>%
+  kable_styling(full_width = FALSE, bootstrap_options = c("striped", "hover", "condensed", "responsive"))
+```
+
+# Hazard ratios with 95% CI
+```{r}
+cox_tidy <- tidy(cox_full, exponentiate = TRUE, conf.int = TRUE) %>%
+  mutate(
+    term = gsub("Socioeconomic_Status", "SES", term),
+    term = gsub("Maternal_Education_Level", "Education", term),
+    term = gsub("Skilled_Birth_Attendant", "Skilled Birth", term)
+  ) %>%
+  select(term, estimate, conf.low, conf.high, p.value) %>%
+  filter(!grepl("Maternal_Age|Prenatal_Visits", term))  # Focus on key predictors
+```
+
+# Forest plot
+```{r, fig.width=12, fig.height=5}
+p_forest <- ggplot(cox_tidy, aes(x = reorder(term, estimate), y = estimate, 
+                                 ymin = conf.low, ymax = conf.high)) +
+  geom_pointrange() +
+  geom_hline(yintercept = 1, linetype = "dashed", color = "red") +
+  coord_flip() +
+  labs(y = "Hazard Ratio (95% CI)", x = "", title = "Cox PH Model: Hazard Ratios")
+
+print(p_forest)
+```
+
+# Test proportional hazards
+```{r}
+cox_zph <- cox.zph(cox_full)
+print(cox_zph)
+plot(cox_zph[1:4])  # First four terms
+cat("Global PH test p-value:", signif(cox_zph$table["GLOBAL", "p"], 3), "\n")
+```
+
+# Concordance (C-index)
+```{r}
+cox_cindex <- survConcordance(surv_obj ~ predict(cox_full), data = dat)$concordance
+cat("Cox Model C-index:", round(cox_cindex, 3), "\n")
+```
+
+# Calibration (using rms)
+```{r, fig.width=12, fig.height=8}
+# Fit the Cox model using rms::cph
+dd <- datadist(dat)
+options(datadist = "dd")
+
+fit_cph <- cph(surv_obj ~ 
+                 rcs(Maternal_Age, 3) +
+                 rcs(Gestational_Age_weeks, 3) +
+                 Birth_Weight_kg +
+                 Apgar_Score_5min +
+                 NICU_Admission +
+                 Skilled_Birth_Attendant +
+                 Socioeconomic_Status,
+               data = dat, x = TRUE, y = TRUE, surv = TRUE)
+
+# Perform calibration using the Kaplan-Meier method (valid option)
+cal_cox <- calibrate(fit_cph, u = 14, m = 100, cmethod = "KM", method = "boot", B = 50)
+
+# Plot calibration curve
+p1 <- plot(cal_cox, main = "Cox Model Calibration at 14 Days")
+p1
+```
+
+```{r, fig.width=16, fig.height=10}
+ggforest(cox_full, data = dat)
+```
+
+
+# --- 6. Random Survival Forests (RSF) --------------------------------------
+
+# Train RSF model
+```{r}
+# Random Survival Forest
+set.seed(123)  # For reproducibility
+
+rsf_model <- rfsrc(
+  Surv(Time, Mortality) ~ 
+    Maternal_Age + Prenatal_Visits + Birth_Weight_kg + Gestational_Age_weeks +
+    Maternal_Health_Score + Socioeconomic_Status + Delivery_Method +
+    Multiple_Birth + Maternal_Nutrition_Score + Maternal_Chronic_Conditions +
+    Skilled_Birth_Attendant + Maternal_Education_Level +
+    Smoking_During_Pregnancy + Alcohol_Use_During_Pregnancy +
+    Apgar_Score_5min + NICU_Admission + Distance_to_Health_Facility_km,
+  data = dat,
+  ntree = 1000,
+  nodesize = 3,
+  mtry = 4,                         # floor(sqrt(17)) = 4
+  importance = "permute",
+  na.action = "na.impute",
+  seed = 123
+)
+```
+
+# Print model
+```{r}
+print(rsf_model)
+```
+
+# OOB error plot
+```{r,fig.width=18, fig.height=9}
+plot(rsf_model, main = "RSF: OOB Error Rate")
+```
+
+
+
+# Variable importance (VIMP)
+```{r}
+vimp <- sort(rsf_model$importance, decreasing = TRUE)
+
+# Turn into a data frame for ggplot
+df_vimp <- data.frame(
+  Variable = names(vimp),
+  VIMP     = as.numeric(vimp)
+)
+head(df_vimp)
+```
+
+### **Bar‐plot of VIMP**
+```{r, fig.width=10, fig.height=5}
+ggplot(df_vimp, aes(x = reorder(Variable, VIMP), y = VIMP)) +
+  geom_col(fill = "steelblue") +
+  coord_flip() +
+  labs(
+    title = "Variable Importance (VIMP) from Random Survival Forest",
+    x     = NULL,
+    y     = "VIMP"
+  )
+```
+
+# Predict survival curves
+```{r}
+pred_rsf <- predict(rsf_model, newdata = head(dat, 5))
+plot(pred_rsf, main = "Predicted Survival Curves (RSF)")
+```
+
+At this point, we proceed to produce a complete, reproducible comparison of Kaplan–Meier (as baseline descriptive), Cox PH, and Random Survival Forest (RSF) using performance metrics: time-dependent AUC (timeROC), concordance (C-index), Brier score / integrated Brier score (IBS) and calibration plots + KM-by-risk-groups. Below I give runnable R code (drop into your RMarkdown after the RSF section) plus short explanations and plotting. I assume your objects are named exactly as in your Rmd (`dat`, `surv_obj`, `cox_full`, `rsf_model`). If some names differ adjust accordingly.
+
+```{r, fig.width=12, fig.height=8}
+library(survival)
+library(dplyr)
+library(pec) # for predictSurvProb
+
+cal_time <- 14  # time for calibration
+
+# Predicted survival probability at 14 days
+pred_surv_rsf <- pec::predictSurvProb(rsf_model, newdata = dat, times = cal_time)
+
+# Convert to risk
+dat$pred_risk_rsf <- 1 - pred_surv_rsf
+
+# Group into deciles of predicted risk
+dat$decile_rsf <- ntile(dat$pred_risk_rsf, 10)
+
+# Compute observed event probability (1-KM) per decile
+obs_rsf <- dat %>%
+  group_by(decile_rsf) %>%
+  summarise(mean_pred = mean(pred_risk_rsf, na.rm=TRUE),
+            obs = 1 - survfit(Surv(Time, Mortality) ~ 1, data = .)$surv[
+              which.max(survfit(Surv(Time, Mortality) ~ 1, data = .)$time[
+                survfit(Surv(Time, Mortality) ~ 1, data = .)$time <= cal_time
+              ])
+            ],
+            n = n())
+
+# Plot calibration
+p2<-plot(obs_rsf$mean_pred, obs_rsf$obs, xlim=c(0,1), ylim=c(0,1),
+     xlab = "Predicted risk (RSF) at 14d",
+     ylab = "Observed risk (KM) at 14d",
+     main = "RSF Model Calibration at 14 Days")
+abline(0,1,lty=2)
+p2
+```
+
+### 1) Create risk scores and risk groups (for KM stratification)
+
+```{r performance-1}
+# Create linear predictor (risk score) from Cox
+dat$cox_lp <- predict(cox_full, type = "lp", newdata = dat)
+
+# For RSF, use predicted survival at several times. Use predict.rfsrc object you stored earlier:
+# If you haven't predicted for all records, predict now:
+pred_rsf_all <- predict(rsf_model, newdata = dat)
+
+# rfsrc returns a matrix `survival` with rows = subjects, columns = unique event times
+# choose a reference time for obtaining a single risk score (earlier horizon -> higher discrimination)
+# e.g., risk at 14 days (adjust as appropriate for your dataset/time scale)
+timepoints_rsf <- pred_rsf_all$time.interest
+# find index of time closest to 14
+index_14 <- which.min(abs(timepoints_rsf - 14))
+dat$rsf_surv_14 <- pred_rsf_all$survival[, index_14]
+# transform to "risk" (higher = more risky)
+dat$rsf_risk_14 <- 1 - dat$rsf_surv_14
+
+# Make tertile risk groups for both models
+dat$cox_risk_group <- cut(dat$cox_lp, breaks = quantile(dat$cox_lp, probs = c(0,1/3,2/3,1), na.rm=TRUE),
+                          labels = c("Low", "Medium", "High"), include.lowest=TRUE)
+dat$rsf_risk_group <- cut(dat$rsf_risk_14, breaks = quantile(dat$rsf_risk_14, probs = c(0,1/3,2/3,1), na.rm=TRUE),
+                          labels = c("Low", "Medium", "High"), include.lowest=TRUE)
+table(dat$cox_risk_group)
+table(dat$rsf_risk_group)
+```
+
+### 2) KM plots by risk strata (visual comparison)
+
+```{r performance-2, fig.width=14, fig.height=6}
+library(survminer)
+
+# Cox risk groups
+fit_cox_groups <- survfit(Surv(Time, Mortality) ~ cox_risk_group, data = dat)
+fit_cox_groups
+p1 <- ggsurvplot(fit_cox_groups, data = dat, pval = TRUE, risk.table = TRUE,
+                 title = "KM by Cox Risk Tertiles", palette = c("#2c3e50","#27ae60","#c0392b"))
+
+# RSF risk groups
+fit_rsf_groups <- survfit(Surv(Time, Mortality) ~ rsf_risk_group, data = dat)
+fit_rsf_groups
+p2 <- ggsurvplot(fit_rsf_groups, data = dat, pval = TRUE, risk.table = TRUE,
+                 title = "KM by RSF Risk Tertiles", palette = c("#2c3e50","#27ae60","#c0392b"))
+
+# Print side by side
+library(patchwork)
+p1$plot + p2$plot
+```
+
+**Interpretation:** separation between tertiles indicates how well each model stratifies risk.
+
+### 3) Time-dependent AUCs (timeROC) at chosen time horizons
+
+Pick clinically meaningful times (e.g., 7, 14, 28, 90 days). `timeROC` needs a numeric marker — we use Cox linear predictor and RSF risk at the same time horizon.
+
+```{r performance-3}
+library(timeROC)
+
+# --- 1. Define evaluation times (days) ---
+times_eval <- c(7, 14, 28, 90)
+
+# --- 2. Identify complete cases ---
+ix <- complete.cases(dat$Time, dat$Mortality, dat$cox_lp)  # exclude Cox LP NAs
+
+# --- 3. Cox: Time-dependent ROC/AUC ---
+roc_cox <- timeROC(
+  T = dat$Time[ix],
+  delta = dat$Mortality[ix],
+  marker = dat$cox_lp[ix],
+  cause = 1,
+  times = times_eval,
+  iid = TRUE
+)
+
+# Print Cox AUCs
+cat("Time-dependent AUCs (Cox):\n")
+for(i in seq_along(times_eval)) {
+  cat(times_eval[i], "days:", round(roc_cox$AUC[i], 3), "\n")
+}
+
+# --- 4. RSF: Extract risk at each evaluation time ---
+# Ensure pred_rsf_all contains survival predictions from RSF
+# Rows = subjects, Columns = times of interest
+rsf_times <- pred_rsf_all$time.interest
+
+# Function to get RSF risk at closest time
+get_rsf_risk_at <- function(t) {
+  col <- which.min(abs(rsf_times - t))
+  1 - pred_rsf_all$survival[, col]  # risk = 1 - survival
+}
+
+# Compute RSF AUCs for each time separately
+roc_rsf_list <- lapply(times_eval, function(t) {
+  marker_all <- get_rsf_risk_at(t)
+  marker <- marker_all[ix]  # subset to complete cases
+  timeROC(
+    T = dat$Time[ix],
+    delta = dat$Mortality[ix],
+    marker = marker,
+    cause = 1,
+    times = t,
+    iid = TRUE
+  )
+})
+
+# Print RSF AUCs
+cat("\nTime-dependent AUCs (RSF):\n")
+for(i in seq_along(times_eval)) {
+  auc_value <- roc_rsf_list[[i]]$AUC[1]
+  cat(times_eval[i], "days:", round(auc_value, 3), "\n")
+}
+```
+
+# --- 2. Load and Clean Data ------------------------------------------------
+```{r}
+# Read the raw CSV
+dat <- read.csv("mortality_survival_data.csv", header = TRUE)
+attach(dat)
+head(dat)
+```
+
+
+### Filter dataset to only include observations with Time <= 28
+```{r}
+dat2 <- subset(dat, Time <= 68)
+nrow(dat2)                                # Check how many rows remain
+```
+
+### Frequency Tables
+```{r}
+frq(dat2$Environmental_Exposure)
+```
+
+```{r}
+frq(dat2$Mortality)
+```
+
+## View the First Few Rows
+```{r}
+head(dat2)
+```
+
+# Create survival object
+```{r}
+dat2$surv_obj <- with(dat2, Surv(Time, Mortality))
+```
+
+```{r}
+# Install/load required packages
+#install.packages(c("randomForestSRC", "pec", "survival", "ggRandomForests", "iml"))
+library(randomForestSRC)
+library(survival)
+library(pec)
+#library(ggRandomForests)
+library(iml)
+
+#------------------------------------------
+# 1. Fit Cox and RSF models
+#------------------------------------------
+cox_model <- coxph(Surv(Time, Mortality) ~ Maternal_Age + 
+                     Prenatal_Visits + Birth_Weight_kg + 
+                     Gestational_Age_weeks +
+                     Maternal_Health_Score +
+                     Maternal_Nutrition_Score + 
+                     Apgar_Score_5min +
+                     Distance_to_Health_Facility_km, data = dat2, x = TRUE, y = TRUE)
+
+rsf_model <- rfsrc(Surv(Time, Mortality) ~ Maternal_Age + Prenatal_Visits + Birth_Weight_kg + Gestational_Age_weeks +
+    Maternal_Health_Score + Socioeconomic_Status + Delivery_Method +
+    Multiple_Birth + Maternal_Nutrition_Score + Maternal_Chronic_Conditions +
+    Skilled_Birth_Attendant + Maternal_Education_Level +
+    Smoking_During_Pregnancy + Alcohol_Use_During_Pregnancy +
+    Apgar_Score_5min + NICU_Admission + Distance_to_Health_Facility_km, 
+                   data = dat2,
+                   ntree = 1000, 
+                   importance = TRUE, 
+                   block.size = 1)
+```
+
+## RSF Integrated Brier Score (IBS) using pec
+```{r}
+# Find maximum follow-up time in your dataset
+max(dat$Time)
+```
+
+```{r}
+max_time <- max(dat$Time)
+safe_time <- floor(max_time * 0.9)  # e.g., 90% of follow-up
+
+pec_results <- pec(
+  list("RSF" = rsf_model, "Cox" = cox_model),
+  data = dat,
+  formula = Surv(Time, Mortality) ~ 1,
+  cens.model = "marginal",
+  splitMethod = "cvKfold",
+  times = seq(30, safe_time, 30)
+)
+
+print(crps(pec_results))
+plot(pec_results)
+```
+
+```{r}
+cindex_results <- pec(
+  list("RSF" = rsf_model, "Cox" = cox_model),
+  data = dat,
+  formula = Surv(Time, Mortality) ~ 1,
+  cens.model = "marginal",
+  splitMethod = "cvKfold",
+  times = seq(30, safe_time, 30,
+              data = dat2, eval.times = median(dat2$Time, na.rm=TRUE)))
+
+print(cindex_results)
+```
+
+```{r}
+plot(cindex_results, xlim = c(0, safe_time), ylim = c(0, 0.25),
+     main = "Prediction Error Curves (Brier Score)",
+     xlab = "Time (days)", ylab = "Brier Score")
+```
+
+
+**Note:** `timeROC` returns AUC and CI if `iid = TRUE`. If you want one object across multiple times for RSF, you can compute risk at each time and call `timeROC` once with a matrix of markers — above we used per-time calls for clarity.
+
+### 4) Concordance (C-index) — Harrell’s C
+```{r}
+# Get linear predictors (risk scores) from Cox model
+dat2$cox_lp <- predict(cox_model, type = "lp")
+
+# Harrell's C for Cox
+c_cox <- survConcordance(Surv(Time, Mortality) ~ cox_lp, data = dat2)
+c_cox_stat <- c_cox$concordance
+cat("Cox Harrell C:", round(c_cox_stat, 3), "\n")
+```
+
+```{r}
+# 1. Predict survival probabilities for all subjects
+pred_rsf_all <- predict(rsf_model, newdata = dat2)
+
+# 2. Extract survival at day 14 (or closest time)
+timepoints_rsf <- pred_rsf_all$time.interest
+index_14 <- which.min(abs(timepoints_rsf - 14))
+dat2$rsf_surv_14 <- pred_rsf_all$survival[, index_14]
+
+# 3. Transform to "risk" (higher = more risky)
+dat2$rsf_risk_14 <- 1 - dat2$rsf_surv_14
+
+# 4. Now compute Harrell's C for RSF
+c_rsf <- survConcordance(Surv(Time, Mortality) ~ rsf_risk_14, data = dat2)
+cat("RSF Harrell C:", round(c_rsf$concordance, 3), "\n")
+```
+
+```{r performance-4}
+# Cox: Harrell C using survConcordance
+c_cox <- survConcordance(Surv(Time, Mortality) ~ dat2$cox_lp, data = dat2)
+c_cox_stat <- c_cox$concordance
+cat("Cox Harrell C:", round(c_cox_stat, 3), "\n")
+
+# RSF: use rsf_model$predicted or the risk vector
+# For a Harrell-like C use the predicted mortality risk (e.g., rsf_risk_14 or average risk)
+library(pec)
+# pec::cindex uses apparent estimator; use this for comparability
+
+
+cindex_cox <- pec(
+  list("RSF" = rsf_model, "Cox" = cox_model),
+  data = dat,
+  formula = Surv(Time, Mortality) ~ 1,
+  cens.model = "marginal",
+  splitMethod = "cvKfold",
+  times = seq(30, safe_time, 30,
+              data = dat2, eval.times = median(dat2$Time, na.rm=TRUE)))
+
+print(cindex_cox)
+
+# But simpler: use survConcordance with rsf risk vector:
+c_rsf <- survConcordance(Surv(Time, Mortality) ~ dat2$rsf_risk_14, data = dat2)
+cat("RSF (risk at 14d) Harrell C:", round(c_rsf$concordance, 3), "\n")
+```
+
+### 6) Calibration — calibration plot for Cox (rms::calibrate) and a simple calibration for RSF
+
+You already produced calibration for Cox with `calibrate(fit_cph, u = 14, ...)`. For RSF we can obtain predicted survival probabilities at a given time and compare observed KM in deciles.
+
+```{r}
+library(dplyr)
+library(survival)
+
+cal_time <- 14
+
+# Predicted survival probabilities
+pred_surv_cox <- pec::predictSurvProb(object = cox_full, newdata = dat, times = cal_time)
+pred_surv_rsf <- pec::predictSurvProb(object = rsf_model, newdata = dat, times = cal_time)
+
+dat <- dat %>%
+  mutate(pred_risk_cox = 1 - pred_surv_cox,
+         pred_risk_rsf = 1 - pred_surv_rsf,
+         decile_cox = ntile(pred_risk_cox, 10),
+         decile_rsf = ntile(pred_risk_rsf, 10))
+
+# Function to compute observed risk per decile
+calc_obs <- function(df, decile_col, pred_col, t) {
+  df %>% group_by(across(all_of(decile_col))) %>%
+    summarise(mean_pred = mean(.data[[pred_col]], na.rm = TRUE),
+              obs = 1 - survfit(Surv(Time, Mortality) ~ 1, data = .)$surv[
+                      which.max(survfit(Surv(Time, Mortality) ~ 1, data = .)$time[survfit(Surv(Time, Mortality) ~ 1, data = .)$time <= t])
+                    ],
+              n = n())
+}
+
+obs_cox <- calc_obs(dat, "decile_cox", "pred_risk_cox", cal_time)
+obs_rsf <- calc_obs(dat, "decile_rsf", "pred_risk_rsf", cal_time)
+
+# Plot calibration
+par(mfrow=c(1,2))
+plot(obs_cox$mean_pred, obs_cox$obs, xlim=c(0,1), ylim=c(0,1),
+     xlab="Predicted risk (Cox) at 14d", ylab="Observed risk (KM) at 14d",
+     main="Calibration: Cox")
+abline(0,1,lty=2)
+
+plot(obs_rsf$mean_pred, obs_rsf$obs, xlim=c(0,1), ylim=c(0,1),
+     xlab="Predicted risk (RSF) at 14d", ylab="Observed risk (KM) at 14d",
+     main="Calibration: RSF")
+abline(0,1,lty=2)
+par(mfrow=c(1,1))
+
+```
+
+**Interpretation:** points near the 45° line indicate good calibration. If calibration is poor, consider recalibration (e.g., Platt scaling or flexible calibration methods), or restrict predictions to the time horizon of interest.
+
+### 7) Summarize results in a single table (C-index, IBS, time-AUCs)
+
+```{r performance-7}
+# Gather C-indexes
+c_cox_val <- round(c_cox$concordance, 3)
+c_rsf_val <- round(c_rsf$concordance, 3)
+
+# IBS from pec_res
+ibs_vals <- crps <- pec::crps(cindex_results) # returns integr. Brier for each model
+ibs_df <- data.frame(Model = names(ibs_vals), IBS = as.numeric(ibs_vals))
+
+# Time AUCs: use previously computed objects (roc_cox, roc_rsf_list)
+auc_df <- data.frame(Time = times_eval,
+                     Cox_AUC = sapply(1:length(times_eval), function(i) roc_cox$AUC[i]),
+                     RSF_AUC = sapply(1:length(times_eval), function(i) roc_rsf_list[[i]]$AUC[1]))
+round(auc_df, 3)
+
+# Combine summary
+summary_table <- data.frame(
+  Model = c("Cox", "RSF"),
+  Harrell_C = c(c_cox_val, c_rsf_val),
+  IBS = ibs_df$IBS[match(c("Cox","RSF"), ibs_df$Model)]
+)
+knitr::kable(summary_table, caption = "Performance summary: C-index and IBS")
+```
+
+## Quick notes / recommendations
+
+* Increase bootstrap repetitions (`B`) in `pec` for stable IBS estimates when preparing figures for publication (e.g., 200–500).
+* Choose clinically meaningful evaluation times (e.g., 7, 14, 28 days) that map to your study question; replace `14` in the example accordingly.
+* For RSF you can compute time-dependent AUC using marker = `1 - survival(t)` for each `t` as shown.
+* Consider net-reclassification / decision-curve analysis if you care about clinical utility (packages: `stdca`, `rmda`).
+* If Cox PH fails PH assumption for some variables, consider time-varying coefficients or flexible parametric models (`flexsurv`, `rstpm2`) — you already have `flexsurv` loaded.
+* For a compact figure in the manuscript: 1) KM by risk groups (Cox vs RSF panels), 2) Brier curves, and 3) time-AUC line plot.
+

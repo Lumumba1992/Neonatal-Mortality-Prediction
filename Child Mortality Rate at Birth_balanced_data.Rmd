@@ -1,0 +1,1636 @@
+---
+title:  "2025 CHUKA UNIVERSITY-EXPLAINABLE AI FOR PREDICTING NEONATAL MORTALITY IN KENYA"
+author:
+- name: V.W. LUMUMBA
+  affiliation: Chuka University, Kenya
+#institute: CDAM
+date: "`r Sys.Date()`"
+output:
+  rmdformats::readthedown:
+    highlight: 
+    use_bookdown: TRUE
+    code_folding: hide 
+vignette: >
+  %\VignetteEngine{knitr::rmarkdown}
+editor_options: 
+  chunk_output_type: inline
+categories: ["R"]
+#bibliography: bibliography.bib
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(
+	echo = TRUE,
+	fig.height = 4,
+	fig.width = 8,
+	message = FALSE,
+	warning = FALSE,
+	comment = NA)
+
+```
+
+# Set a working directory 
+The `setwd()` function in R is used to set the working directory, which tells R where to look for files to read and where to save outputs by default. In this example, the path `"D:/New Program/Training Outline/2025_CDAM_WORKSHOP_1"` is set as the working directory. This is especially useful when working with scripts and datasets stored in a specific folder, ensuring consistency and avoiding file path errors. It is good practice to always set the working directory at the beginning of an R script to streamline file handling and avoid confusion when loading or saving files during analysis.
+
+```{r}
+setwd("D:/Research Workshop and Seminars and Trainings/Child Mortality Rate at Birth")  # Default location where R looks for files and saves outputs
+
+```
+
+# Install and load necessary libraries
+In R, libraries are essential collections of functions and datasets that extend R’s base functionality. Before using any function from an external package, you must first install the package (using `install.packages("package_name")`) and then load it into your session using `library(package_name)`. The list of libraries provided supports a wide range of data science tasks. For example, `caret`, `mlbench`, and `e1071` are used for machine learning modeling and evaluation, while `tidyverse`, `psych`, and `ggplot2` assist in data wrangling, exploration, and visualization. Packages like `ROSE` and `smotefamily` are useful for handling imbalanced datasets, and `ROCR` or `pROC` help evaluate models using ROC curves. Advanced interpretation tools such as `lime`, `DALEX`, and `iml` are included for model explainability. Other packages like `rio` and `esquisse` offer convenience in data import/export and GUI plotting, respectively. Always ensure the libraries are installed and compatible with your R version before loading.
+
+**Loading libraries**
+```{r}
+library(caret)         ## for training machine learning models
+library(psych)         ## for description of  data
+library(ggplot2)       ## for data visualization
+library(caretEnsemble) ## enables the creation of ensemble models
+library(tidyverse)     ## for data manipulation
+library(mlbench)       ## for benchmarking ML Models
+library(flextable)     ## to create and style tables
+library(mltools)       ## for hyperparameter tuning
+library(tictoc)        ## for determining the time taken for a model to run
+library(ROSE)          ## for random oversampling
+library(smotefamily)   ## for smote sampling
+library(ROCR)          ## for ROC curve
+library(pROC)          ## for visualizing, smoothing, and comparing ROC curves
+library(e1071)         ## for statistical modeling and  machine learning tasks
+library(class)         ## for classification using k-Nearest Neighbors and other methods
+library(caTools)       ## for splitting data into training and testing sets
+library(MASS)          ## provides plotting functions and datasets
+library(ISLR)          ## for practical applications of statistical learning methods
+library(boot)          ## useful for performing bootstrap resampling
+library(cvTools)       ## contains functions for cross-validation, bootstrapping, & other resampling methods
+library(iml)           ## provide tools to analyze and interpret machine learning models
+library(lime)          ## powerful tools for interpreting machine learning models
+library(DALEX)         ## powerful tool for interpreting machine learning models. 
+library(rio)           ## for easy data import, export(saving) and conversion
+library(esquisse)      ## GUI (Graphical User Interface) tool that allows users to easily create ggplot2 plots interactively
+library(sjmisc)        ## for data manipulation and analysis
+```
+
+# Load and prepare data/Exporatory of the dataset
+```{r}
+data = import("child_mortality_data.csv")
+
+head(data)          # for the 1st few rows in the dataset
+tail(data)          # for the last few rows in the dataset
+```
+
+# Exploratory Data Analysis (EDA)
+Before we start visualizing our data, we need to understand the characteristics of our data. The goal is to get an idea of the data structure and to understand the relationships between variables.
+
+Here are some functions that can help us understand the structure of our data:
+
+```{r}
+dim(data)           # for dimensions of dataset
+glimpse (data)      # for structure of dataset
+names(data)         # for features/ variable names in the dataset
+summary(data)       # for summary of descriptive statistics
+describe(data)      # for descriptive statistics
+```
+
+## Check for structure of dataset
+The `str()` function in R is used to display the internal structure of an object, such as a dataset. When applied to a data frame like `data`, it provides a concise summary including the number of observations (rows), variables (columns), variable names, types (e.g., numeric, factor), and a preview of the first few values in each column. This is a quick and efficient way to understand the composition of your dataset before performing analysis.
+
+```{r}
+str(data)
+```
+
+## Convert all Character Variables to Factors
+In R, the code above converts all character variables in the `data` frame to factors using `lapply()`. This is important because many machine learning algorithms (e.g., logistic regression, random forests, decision trees) require categorical variables to be encoded as factors to properly interpret and model them. Factors provide a structured way of handling categorical data by assigning levels, making it easier for models to recognize distinct categories rather than treating them as arbitrary text. This step ensures that the model treats qualitative information appropriately rather than assuming a numeric or continuous relationship.
+
+```{r}
+data[] <- lapply(data, function(x) 
+  if(is.character(x)) as.factor(x) else x)
+```
+
+## Diagnose the data set
+```{r}
+# Create a publication-ready diagnostic summary table
+
+library(gtsummary)    #create publication-ready summary tables for regression models and descriptive statistics
+library(flextable)    #Creates highly customizable tables suitable for reporting and publication
+library(dlookr)       #Analyzes the structure and quality of the dataset
+
+diagnose(data) |> flextable()
+```
+
+## Use tab_summary( to Summarize Data by Mortality)
+```{r}
+data$Socioeconomic_Status<- factor(data$Socioeconomic_Status, 
+                                    levels = c(1,2,3,4), 
+                                    labels = c("Low", "Lower Middle", "Upper Middle", "High"))
+data$Maternal_Education_Level<-factor(data$Maternal_Education_Level, 
+                                        levels = c(1,2,3,4), 
+                                        labels = c("No Education", "Primary", "Secondary", "Tertiary"))
+data$Partner_Support_Score<- factor(data$Partner_Support_Score, 
+                                        levels = c(1,2,3,4, 5), 
+                                        labels = c("No supportive at all", "Slightly Supportive", "Moderately Supportive", "Supportive", "Very Supportive"))
+```
+
+## Convert the Target Variable to Factor
+```{r}
+data$Mortality <- factor(data$Mortality, levels = c(1,0), 
+                         labels = c("Yes", "No"))
+```
+
+
+```{r}
+library(gtsummary)
+data %>%
+  tbl_summary(by = Mortality,  # Group by Malaria test result
+              statistic = all_continuous() ~ "{mean} ({sd})",
+              digits = all_continuous() ~ 2) %>%
+  na.omit() %>%
+  add_n() %>%
+  add_ci() %>%
+  add_p(test = all_continuous() ~ "t.test") %>%  # Add p-value using t-test
+  add_overall()
+```
+
+### Descriptive Statistics
+```{r}
+library(psych)
+describe(data)
+```
+
+### Correlational Analysis (Correlation Plot)
+```{r, fig.height=18, fig.width=18}
+library(corrplot)
+correlation_matrix <- cor(data[, sapply(data, is.numeric)], use = "pairwise.complete.obs")
+corrplot(correlation_matrix, 
+         method = "color", 
+         type = "upper", 
+         tl.col = "black", 
+         tl.srt = 45, 
+         addCoef.col = "black", 
+         number.cex = 1, 
+         diag = FALSE)
+```
+
+
+```{r, fig.height=7, fig.width=10}
+# Load necessary libraries
+library(ggplot2)
+library(dplyr)
+
+# Calculate count and percentage within each Age category
+percentage_data <- data %>%
+  group_by(Mortality) %>% 
+  summarize(Count = n(), .groups = 'drop') %>%
+  group_by() %>%
+  mutate(Percentage = (Count / sum(Count)) * 100)  # Each Age group sums to 100%
+
+# Create the grouped (comparative) bar plot
+ggplot(percentage_data, aes(x = Mortality, y = Percentage, fill = Mortality)) +
+  geom_bar(stat = "identity", position = position_dodge(width = 0.8)) +  # Side-by-side bars
+  geom_text(aes(label = sprintf("%d (%.1f%%)", Count, Percentage)), 
+            position = position_dodge(width = 0.8), vjust = -0.5, size = 4) +  # Display Count & %
+  labs(title = "Balanced Mortality Risk Data",
+       x = "Mortality Risk Occurrence",
+       y = "Percentage (%)",
+       fill = "Mortality Risk") +  # Legend title
+  #theme_classic() +
+  theme(legend.position = "top")  # Place legend at the top
+```
+## Data Preprocessing
+### Check for zero variance predictors:
+```{r}
+nzv <- nearZeroVar(data[,-25], saveMetrics = TRUE)
+```
+
+### View the nzv
+```{r}
+#View(nzv)
+print(nzv)
+```
+
+The results above show that there is no feature with zero variance
+### Remove nzv
+```{r}
+data <- data[, !nzv$nzv]
+dim(data)
+```
+
+### Partition the Data into Training and Testing Sets
+```{r}
+set.seed(123)
+train_indices <- sample(1:nrow(data), size = 0.7 * nrow(data))
+train <- data[train_indices, ]
+test <- data[-train_indices, ]
+```
+
+### check dimensions
+```{r}
+dim(train)
+dim(test)
+```
+
+### Create frequency tables for distress levels in training and test sets
+```{r}
+train_risk_counts <- table(train$Mortality)
+test_risk_counts <- table(test$Mortality)
+```
+
+### Compute total count for each distress level
+```{r}
+total_counts <- train_risk_counts + test_risk_counts
+```
+
+### Combine into a single data frame for better visualization
+```{r}
+risk_distribution <- data.frame(
+  Risk_Level = names(train_risk_counts),
+  Training_Set = as.vector(train_risk_counts),
+  Test_Set = as.vector(test_risk_counts),
+  Total = as.vector(total_counts)
+)
+
+# Print the table
+print(risk_distribution)
+```
+
+### View the Distribution of Distress Levels Across Train and Test Sets
+```{r}
+library(sjPlot)                       # Load required libraries
+train$Sample <- "Train"               # Assuming train and test datasets exist
+test$Sample <- "Test"
+combined_data <- rbind(train, test)   # Combine the datasets
+```
+
+### Check the structure of the combined data
+```{r}
+# Check if variables are factors
+combined_data$Sample <- as.factor(combined_data$Sample)
+combined_data$Mortality <- as.factor(combined_data$Mortality)
+head(combined_data)
+
+# Generate cross-tabulation
+sjt.xtab(combined_data$Sample, combined_data$Mortality,
+         show.row.prc = TRUE,
+         show.col.prc = TRUE)
+```
+
+### Comparative Bar Plot of Risk Occurrence in Train and Test Samples
+```{r, fig.width=10, fig.height=8}
+# Load required libraries
+library(ggplot2)
+library(dplyr)
+library(ggthemes) # For theme_economist()
+
+# Calculate counts and percentages within each Sample (Train/Test)
+combined_data_summary <- combined_data %>%
+  group_by(Sample, Mortality) %>%
+  summarise(Count = n(), .groups = "drop") %>%
+  group_by(Sample) %>%
+  mutate(Percentage = (Count / sum(Count)) * 100)  # Ensures percentages sum to 100% per Sample
+
+# Create the comparative bar plot
+ggplot(combined_data_summary, aes(x = Sample, y = Percentage, fill = Mortality)) +
+    geom_bar(stat = "identity", position = position_dodge(width = 0.8), width = 0.7) +  # Side-by-side bars
+    geom_text(aes(label = paste0(Count, " (", round(Percentage, 1), "%)")),
+              position = position_dodge(width = 0.8), vjust = -0.5, size = 5, color = "black") +
+    labs(title = "Comparison of Mortality Risk Occurrence in Train and Test Samples",
+         x = "Sample",
+         y = "Percentage (%)",
+         fill = "Mortality Risk Occurrence") +
+    theme_economist() +
+    theme(legend.position = "top",
+          text = element_text(size = 14),  # Increase text size for readability
+          axis.text.x = element_text(size = 12),
+          axis.text.y = element_text(size = 12))
+```
+
+### Use ggstatsplot to Create a Bar Plot with Statistical Details
+```{r, fig.width=10, fig.height=6}
+library(ggstatsplot)
+ggbarstats(
+  data = combined_data,
+  x = Mortality,
+  y = Sample
+)
+```
+
+### Distribution of Risk Occurrence in Training Set Before and After Oversampling
+
+### View the Distribution of Cases in the Testing Set
+```{r, fig.height=7, fig.width=10}
+# Load necessary libraries
+library(ggplot2)
+library(dplyr)
+
+# Calculate count and percentage within each Age category
+percentage_data <- train %>%
+  group_by(Mortality) %>% 
+  summarize(Count = n(), .groups = 'drop') %>%
+  group_by() %>%
+  mutate(Percentage = (Count / sum(Count)) * 100)  # Each Age group sums to 100%
+
+# Create the grouped (comparative) bar plot
+p1<-ggplot(percentage_data, aes(x = Mortality, y = Percentage, fill = Mortality)) +
+  geom_bar(stat = "identity", position = position_dodge(width = 0.8)) +  # Side-by-side bars
+  geom_text(aes(label = sprintf("%d (%.1f%%)", Count, Percentage)), 
+            position = position_dodge(width = 0.8), vjust = -0.5, size = 4) +  # Display Count & %
+  labs(title = "Imbalanced Mortality Risk Data",
+       x = "Mortality Risk Occurrence",
+       y = "Percentage (%)",
+       fill = "Mortality Risk") +  # Legend title
+  theme(legend.position = "top")  # Place legend at the top
+p1
+```
+
+### Balance the Case using Oversampling the Minority Class
+```{r}
+library(ROSE)
+over <- ovun.sample(Mortality ~ ., data = train, method = "over", N = 1980)$data
+```
+
+```{r}
+head(over)
+```
+
+```{r, fig.height=7, fig.width=10}
+# Load necessary libraries
+library(ggplot2)
+library(dplyr)
+
+# Calculate count and percentage within each Age category
+percentage_data <- over %>%
+  group_by(Mortality) %>% 
+  summarize(Count = n(), .groups = 'drop') %>%
+  group_by() %>%
+  mutate(Percentage = (Count / sum(Count)) * 100)  # Each Age group sums to 100%
+
+# Create the grouped (comparative) bar plot
+p2<-ggplot(percentage_data, aes(x = Mortality, y = Percentage, fill = Mortality)) +
+  geom_bar(stat = "identity", position = position_dodge(width = 0.8)) +  # Side-by-side bars
+  geom_text(aes(label = sprintf("%d (%.1f%%)", Count, Percentage)), 
+            position = position_dodge(width = 0.8), vjust = -0.5, size = 4) +  # Display Count & %
+  labs(title = "Balanced Mortality Risk Data",
+       x = "Mortality Risk Occurrence",
+       y = "Percentage (%)",
+       fill = "Mortality Risk") +  # Legend title
+  #theme_classic() +
+  theme(legend.position = "top")  # Place legend at the top
+p2
+```
+
+### Put the Two Plots together
+```{r, fig.width=10, fig.height=5}
+library(gridExtra)
+grid.arrange(p1, p2, ncol = 2)#, 
+             #top = "Distribution of Risk Occurrence in Training Set Before and After Oversampling")
+```
+
+## Check the Proportion of Cases in Training and Testing set
+
+## Check for zero variance predictors:
+Predictors that do not vary across observations (i.e., they have the same value for all observations) do not provide any useful information for modeling and can be safely removed.
+
+```{r}
+nzv <- nearZeroVar(data[,-25], saveMetrics = TRUE)
+print(nzv)
+```
+
+
+The results above show that there is no feature with zero variance
+## !!!Remove nzv if any
+```{r}
+data <- data[, !nzv$nzv]
+dim(data)
+```
+
+# Data Partition for Machine Learning
+The R code below demonstrates how to partition a dataset for machine learning using the `caret` package. It begins by setting a seed for reproducibility, then creates a data partition with 75% of the data allocated for training and the remaining 25% for testing using `createDataPartition()`, stratified by the `Malaria_Result` variable to preserve class distribution. The `list = FALSE` argument ensures that the index is returned as a matrix suitable for indexing. The `train` and `test` datasets are then created based on this index. Finally, the `dim()` function displays the dimensions of both datasets to confirm the partitioning. This step is essential to evaluate model performance on unseen data, thereby reducing the risk of overfitting.
+
+```{r}
+data <- read.csv("child_mortality_data.csv") # Load the dataset
+head(data) # Display the first few rows of the dataset
+```
+
+### Convert all Character Variables to Factors
+```{r}
+data[] <- lapply(data, function(x) 
+  if(is.character(x)) as.factor(x) else x)
+```
+
+### Convert the Target Variable to Factor
+```{r}
+data$Mortality <- factor(data$Mortality, levels = c(1,0), 
+                         labels = c("Yes", "No"))
+```
+
+### Data Partitioning
+```{r}
+set.seed(123)
+train_indices <- sample(1:nrow(data), size = 0.7 * nrow(data))
+train <- data[train_indices, ]
+test <- data[-train_indices, ]
+```
+
+```{r}
+head(train)
+```
+
+## Frequency distribution of classes of the target variable in the train dataset
+```{r}
+frq(train, Mortality)
+```
+
+### Balance the Case using Oversampling the Minority Class
+```{r}
+library(ROSE)
+over <- ovun.sample(Mortality ~ ., data = train, method = "over", N = 1980)$data
+```
+
+```{r}
+frq(over, Mortality)
+```
+
+## View the models in CARET
+```{r}
+models= getModelInfo()
+names(models)
+```
+
+# Resampling techinque (Over-sampling)
+The minority class is duplicated (synthetically) until both classes have roughly the same number of samples.
+
+# Cross validation technique [Train Control Scheme]
+Cross-validation is a robust statistical method used to assess the performance and generalizability of machine learning models. It involves splitting the available dataset into two or more subsets: one for training the model and the other for testing its predictive accuracy. This technique helps avoid overfitting and ensures that the model performs well on unseen data.
+
+One of the most commonly used cross-validation techniques is **k-fold cross-validation**, where the dataset is divided into *k* equal parts (folds). The model is trained on *k-1* folds and tested on the remaining fold. This process is repeated *k* times, with each fold used exactly once as the test set. The final performance metric is obtained by averaging the results across all *k* iterations.
+
+Another approach is **leave-one-out cross-validation (LOOCV)**, where each instance in the dataset is used once as a test set while the remaining data forms the training set. For time series data, **time-based cross-validation** such as forward chaining is preferred.
+
+In R, the `caret` package’s `trainControl()` function allows users to define the resampling method (e.g., `method = "cv"` for k-fold) and other parameters. Cross-validation is essential for tuning hyperparameters and selecting the most reliable predictive model.
+
+```{r}
+control <- trainControl(method ="repeatedcv", number=10, repeats=5, 
+                        classProbs = TRUE, 
+                        summaryFunction = multiClassSummary)
+```
+
+### Underfitting and Overfitting
+
+In machine learning, **underfitting** and **overfitting** are two common problems that affect a model’s ability to generalize to new, unseen data.
+
+**Underfitting** occurs when a model is too simple to capture the underlying patterns in the data. This typically results from using models with insufficient complexity (e.g., linear models for nonlinear data) or too few training iterations. Underfitting leads to poor performance on both the training and test datasets because the model fails to learn adequately from the data.
+
+On the other hand, **overfitting** happens when a model learns not only the underlying patterns but also the noise and random fluctuations in the training data. Overfitting results in excellent performance on the training data but poor generalization to new data. This often arises when using overly complex models or when the training data is too small relative to the number of features.
+
+
+To manage both issues, **cross-validation** serves as an effective tool. Cross-validation, particularly **k-fold cross-validation**, helps to assess model performance more reliably by training and validating the model across multiple subsets of the data. This iterative process reveals whether a model is consistently performing well or just memorizing the training set (a sign of overfitting). It also detects models that perform poorly across all folds (a sign of underfitting).
+
+Cross-validation encourages better model selection and hyperparameter tuning by providing performance metrics that reflect generalization ability. For instance, comparing results across different models using cross-validation allows for choosing the one that balances bias and variance—achieving a model that is neither underfitting nor overfitting.
+
+In summary, cross-validation acts as a safeguard against underfitting and overfitting, helping researchers and practitioners select models that are both accurate and robust.
+
+## Variance and Bias Trade-off
+
+In machine learning, the **bias-variance trade-off** is a fundamental concept that describes the challenge of balancing two sources of error that affect model performance: **bias** and **variance**.
+
+**Bias** refers to the error introduced by approximating a real-world problem with a simplified model. High-bias models, such as linear regression on nonlinear data, make strong assumptions about the data and may miss relevant relationships. This often leads to **underfitting**, where the model performs poorly on both training and testing data.
+
+**Variance**, on the other hand, refers to the model’s sensitivity to fluctuations in the training data. High-variance models, such as very deep decision trees or high-degree polynomial models, fit the training data very closely—including the noise—resulting in **overfitting**. While they may perform well on training data, their performance often degrades significantly on new, unseen data.
+
+The trade-off arises because decreasing bias typically increases variance, and vice versa. The goal in machine learning is to find a balance that minimizes the total error (bias² + variance + irreducible error).
+
+**Cross-validation**, especially **k-fold cross-validation**, helps manage this trade-off effectively. By splitting the dataset into multiple folds and systematically training and validating the model across these folds, we get a better estimate of how the model generalizes to new data. If a model shows high variance, its performance will vary greatly across folds. If it shows high bias, it will consistently perform poorly across all folds.
+
+Cross-validation helps in selecting models and tuning hyperparameters to reduce both bias and variance. It identifies when a model is too simple (high bias) or too complex (high variance) and assists in finding the optimal complexity that generalizes well—achieving the best bias-variance balance.
+
+## Illustration of Bias-Variance Trade-off
+```{r, fig.height=8, fig.width=12}
+# Load necessary libraries
+library(ggplot2)
+library(tibble)
+library(dplyr)
+library(ggplot2)
+library(dplyr)
+library(tidyr)
+library(tibble)
+
+
+set.seed(0)
+
+# Generate training data
+X <- sort(runif(30))
+y <- sin(2 * pi * X) + rnorm(length(X), sd = 0.1)
+
+# Generate test data
+X_test <- seq(0, 1, length.out = 100)
+y_true <- sin(2 * pi * X_test)
+
+# Function to fit polynomial model and predict
+fit_polynomial <- function(degree, x_train, y_train, x_test) {
+  df_train <- data.frame(x = x_train, y = y_train)
+  model <- lm(y ~ poly(x, degree), data = df_train)
+  y_pred <- predict(model, newdata = data.frame(x = x_test))
+  return(y_pred)
+}
+
+# Fit models for degrees 1, 4, 15
+degrees <- c(1, 4, 15)
+colors <- c("red", "green", "blue")
+labels <- c("High Bias (Underfitting)", "Balanced", "High Variance (Overfitting)")
+
+plot_df <- tibble(x = X_test, True = y_true)
+
+for (i in seq_along(degrees)) {
+  degree <- degrees[i]
+  pred <- fit_polynomial(degree, X, y, X_test)
+  plot_df[[labels[i]]] <- pred
+}
+
+# Convert training data for plotting
+train_df <- data.frame(x = X, y = y)
+
+# Convert to long format for ggplot
+plot_df_long <- plot_df %>%
+  pivot_longer(-x, names_to = "Model", values_to = "y")
+
+# Plot
+ggplot() +
+  geom_point(data = train_df, aes(x = x, y = y), color = "black", size = 2) +
+  geom_line(data = plot_df_long, aes(x = x, y = y, color = Model, linetype = Model), size = 1) +
+  scale_color_manual(values = c("gray", colors)) +
+  scale_linetype_manual(values = c("dashed", "solid", "solid", "solid")) +
+  labs(title = "Bias-Variance Trade-off Illustration",
+       x = "X", y = "y") +
+  theme(legend.title = element_blank())
+```
+
+# Train Machine learning Model
+Training a machine learning model involves feeding it a dataset so it can learn patterns and relationships between inputs and outputs. The data is typically divided into training and testing sets. The training set is used to fit the model, while the testing set evaluates how well it generalizes to unseen data. During training, the model optimizes its internal parameters to minimize a predefined loss function. Cross-validation techniques can also be used to ensure the model does not overfit or underfit. The goal is to build a model that accurately predicts outcomes on new, real-world data.
+
+## Logistic Regression
+Sure, here is a detailed explanation of **Binary Logistic Regression** with a focus on modeling **malaria infection** — incorporating mathematical formulation, statistical computation, interpretation, and application:
+
+## **Binary Logistic Regression for Malaria Prediction**
+## Train a logistic regression model using caret's train() function
+```{r}
+head(train)
+```
+
+```{r}
+if (file.exists("LRModel_bal_bal.rds")) {
+  LRModel_bal <- readRDS("LRModel_bal.rds")
+  message("Loaded pre-trained Logistic Regression model.")
+} else {
+  tic()
+  set.seed(123)
+  LRModel_bal <- train(Mortality ~ ., 
+                   data = over,
+                   method = "glm", 
+                   trControl = control, 
+                   preProcess = c("center", "scale"))
+  toc()
+  
+  saveRDS(LRModel_bal, "LRModel_bal.rds")
+  message("Trained and saved new Logistic Regression model.")
+}
+```
+
+## Print the trained logistic regression model results
+```{r}
+LRModel_bal                               
+```
+
+### Prediction using Logistic Regression model
+```{r}
+LRpred = predict(LRModel_bal,newdata = test)
+LR_CM <- confusionMatrix(LRpred,test$Mortality, positive = "Yes", mode='everything')
+LR_CM
+```
+
+### Predicted and the Actual Malaria Risk Cases
+```{r}
+# Combine data into a data frame
+Ground_truth<- test$Mortality
+Predicted <- LRpred
+
+resultLR <- data.frame(Ground_truth, Predicted)
+resultLR$Correct <- resultLR$Ground_truth == resultLR$Predicted
+
+# Add a column for classification results (correct/incorrect)
+resultLR<- data.frame(test, LRpred, resultLR$Correct)
+head(resultLR)
+```
+
+## Plot of Confusion Matrix of Logistic Regression
+```{r}
+#load required packages
+library(reshape2)
+library(scales)
+
+# Create the confusion matrix
+conf_matrix <- matrix(c(185, 0, 5, 410), nrow = 2, byrow = TRUE)
+
+# Name the rows and columns
+rownames(conf_matrix) <- c("No","Yes")
+colnames(conf_matrix) <- c("No","Yes")
+
+# Melt the matrix for ggplot
+conf_df <- melt(conf_matrix)
+
+# Plot
+ggplot(conf_df, aes(x = Var2, y = Var1, fill = value)) +
+  geom_tile(color = "white") +
+  geom_text(aes(label = value), color = "black", size = 6) +
+  scale_fill_gradient(low = "white", high = "blue") +
+  labs(title = "Logistic Regreession Confusion Matrix", x = "Predicted label", y = "True label") +
+  theme_minimal() +
+  theme(
+    plot.title = element_text(hjust = 0.5, face = "bold"),
+    axis.title.x = element_text(face = "bold"),
+    axis.title.y = element_text(face = "bold"),
+    axis.text = element_text(face = "bold"))
+```
+
+## Evaluation Metrics for Logistic Regression Model
+
+### True Positive Rate (TPR) / Sensitivity / Recall
+This is the proportion of actual positives that are correctly identified by the model. It is also known as **Sensitivity** or **Recall**.
+$$
+\text{Sensitivity (Recall)} = \frac{TP}{TP + FN}
+$$
+
+### False Positive Rate (FPR)
+This is the proportion of actual negatives that are incorrectly identified as positives by the model. It is also known as **Fall-out**.
+$$
+\text{FPR} = \frac{FP}{FP + TN}
+$$
+
+### Specificity
+Specificity is the proportion of actual negatives that are correctly identified by the model. It is also known as **True Negative Rate**.
+$$
+\text{Specificity} = \frac{TN}{TN + FP}
+$$
+
+### Accuracy
+This is the proportion of total correct predictions (both true positives and true negatives) out of all predictions made by the model.
+$$
+\text{Accuracy} = \frac{TP + TN}{TP + FP + FN + TN}
+$$
+
+ <div style='text-align:center;margin:auto;display:block:'><IMG  src=  "D:\New Program\Training Outline\2025_CDAM_WORKSHOP_1\confusion matrix.png"></div>
+
+### Precision
+Precision is the proportion of predicted positives that are actually positive. It is also known as **Positive Predictive Value**.
+$$
+\text{Precision} = \frac{TP}{TP + FP}
+$$
+
+### Recall (repetition for clarity)
+Recall is the proportion of actual positives that are correctly identified by the model. It is also known as **True Positive Rate** or **Sensitivity**.
+$$
+\text{Recall} = \frac{TP}{TP + FN}
+$$
+
+### F1 Score
+The F1 Score is the harmonic mean of Precision and Recall. It is a measure of a model's accuracy that considers both false positives and false negatives. The F1 Score is particularly useful when you need a balance between Precision and Recall, especially in cases of class imbalance.
+$$
+F_1 = 2 \times \frac{\text{Precision} \times \text{Recall}}{\text{Precision} + \text{Recall}}
+$$
+
+## Importance of features in a Logistic regression Model
+```{R}
+library(caret)  # for varImp function
+# Calculate variable importance for the logistic regression model
+var_imp <-varImp(LRModel_bal)
+ggplot(var_imp, aes(x = reorder(Variable, Importance), y = importance)) +
+  geom_bar(stat = "identity", fill = "steelblue") +
+  coord_flip() +
+  xlab("Variable") +
+  ylab("Importance") +
+  ggtitle("Feature Importance Plot for LR Model") +
+  theme(plot.title = element_text(hjust = 0.5)) # Align the title to the center
+```
+
+## Prepare data for explain() function
+```{r}
+train$Mortality <- ifelse(train$Mortality == "Yes", 1, 0) 
+explainer_1 <- explain(model = LRModel_bal,
+                     data = train[, -which(names(train) =="Mortality")],  
+                     y = train$Mortality,                                 
+                     label = "Local Explanation with DALEX for Logistics Regression")
+```
+
+### Select an Instance to Explain from the Test Set (New Date)
+```{r}
+set.seed(123)
+new_observation_3 <- test[3, -which(names(test)=="Mortality")]  # Select a test instance
+new_observation_3
+```
+
+### Break Down explanation for the instance
+```{r}
+local_explanation_1 <- predict_parts(explainer_1, new_observation_3)
+local_explanation_1
+```
+
+### Plot local explanation
+```{r}
+bp_p1<-plot(local_explanation_1)
+bp_p1
+```
+
+## SHAP(SHapley Additive exPlanations)
+The Shapley value helps explain how much each feature contributes to the prediction made by a machine learning model. It provides a way to fairly distribute the “credit” for the model’s output across all input features. By visualizing the SHAP plot, you can understand not only which features are important, but also how specific feature values that are driving predictions for individual cases.
+
+## SHAP explanation
+```{r}
+shap_values_1 <- predict_parts(explainer_1, new_observation_3, type = "shap")
+shap_p1<-plot(shap_values_1)
+shap_p1
+```
+
+## Partial Dependence Plot for Temperature
+```{r, fig.height=5, fig.width=7}
+pdp <- model_profile(explainer_1, variables = "Maternal_Age", type = "partial")
+plot(pdp)
+```
+
+
+## Support Vector Machine (SVM)
+### Train the Support Vector Machines
+```{r}
+head(train)
+```
+
+### Convert the Target Variable to Factor
+```{r}
+train$Mortality <- factor(train$Mortality, 
+                          levels = c(1,0), 
+                          labels = c("Yes", "No"))
+```
+
+### Train the SVM Model
+```{r}
+if (file.exists("SVMModel_bal.rds")) {
+  SVMModel_bal <- readRDS("SVMModel_bal.rds")
+  message("Loaded pre-trained SVM model.")
+} else {
+  tic()
+  set.seed(123)
+  SVMModel_bal <- train(as.factor(Mortality) ~ ., 
+                    data = over, 
+                    method = "svmRadial", 
+                    trControl = control,
+                    preProcess= c("center", "scale"))
+  toc()
+  
+  saveRDS(SVMModel_bal, "SVMModel_bal.rds")
+  message("Trained and saved new SVM model.")
+}
+
+```
+
+## View the Model
+```{r}
+SVMModel_bal
+```
+
+## View the Best Tune
+```{r}
+SVMModel_bal$bestTune
+```
+
+## View the Results
+```{r}
+SVMModel_bal$results
+```
+
+## Plot the Best Model
+```{r}
+plot(SVMModel_bal)
+```
+
+## Prediction & Evaluation of the SVM model performance metrics
+```{r}
+head(test)
+```
+
+```{r}
+SVMpred = predict(SVMModel_bal, newdata = test)
+SVM_CM <- confusionMatrix(SVMpred, test$Mortality, positive = "Yes", mode='everything')
+SVM_CM
+```
+
+## Plot of Confusion Matrix of SVM
+```{r}
+#load required packages
+library(reshape2)
+library(scales)
+# Create the confusion matrix
+conf_matrix <- matrix(c(169, 3, 21, 407), nrow = 2, byrow = TRUE)
+# Name the rows and columns
+rownames(conf_matrix) <- c("No","Yes")
+colnames(conf_matrix) <- c("No","Yes")
+# Melt the matrix for ggplot
+conf_df <- melt(conf_matrix)
+# Plot
+ggplot(conf_df, aes(x = Var2, y = Var1, fill = value)) +
+  geom_tile(color = "white") +
+  geom_text(aes(label = value), color = "black", size = 6) +
+  scale_fill_gradient(low = "white", high = "blue") +
+  labs(title = "SVM Confusion Matrix", x = "Predicted label", y = "True label") +
+  theme_minimal() +
+  theme(
+    plot.title = element_text(hjust = 0.5, face = "bold"),
+    axis.title.x = element_text(face = "bold"),
+    axis.title.y = element_text(face = "bold"),
+    axis.text = element_text(face = "bold")
+  )
+```
+
+## Prepare data for explain() function
+```{r}
+# Converts the target variable from categorical ("Positive"/"Negative") to numeric (1 for Positive, 0 otherwise)
+train$Mortality <- ifelse(train$Mortality == "Yes", 1, 0)
+# Create the explainer Object
+explainer_2 <- explain(model = SVMModel_bal,
+                     data = train[, -which(names(train) =="Mortality")], 
+                     y = train$Mortality,                                 
+                     label = "Local Explanation with DALEX for SVM")
+```
+
+```{r}
+explainer_2
+```
+
+This creates an explainer object used by the DALEX and ingredients packages for interpretability methods
+
+```{r}
+new_observation_3 <- test[3, -which(names(test)=="Mortality")]  # Select a test instance
+new_observation_3
+```
+
+### Break Down explanation for the instance
+```{r}
+local_explanation_2 <- predict_parts(explainer_2, new_observation_3)
+local_explanation_2
+```
+
+### Plot local explanation
+```{r}
+bp_p2<-plot(local_explanation_2)
+bp_p2
+```
+
+## SHAP(SHapley Additive exPlanations)
+The Shapley value helps explain how much each feature contributes to the prediction made by a machine
+learning model. It provides a way to fairly distribute the “credit” for the model’s output across all input
+features. By visualizing the SHAP plot, you can understand not only which features are important, but also
+how specific feature values that are driving predictions for individual cases.
+
+## SHAP explanation
+
+```{r}
+shap_values_2 <- predict_parts(explainer_2, new_observation_3, type = "shap")
+shap_values_2
+shap_p2<-plot(shap_values_2)
+shap_p2
+```
+
+## Partial Dependence Plot for Temperature
+```{r, fig.height=5, fig.width=7}
+pdp <- model_profile(explainer_3, variables = "Maternal_Age", type = "partial")
+plot(pdp)
+```
+
+# k-Nearest Neighbors (KNN)
+K-Nearest Neighbors (KNN) is a simple, yet powerful, non-parametric classification algorithm that classifies new instances based on the majority class of their nearest neighbors in the feature space. It is particularly effective for problems with a clear decision boundary and works well with both categorical and continuous data.
+KNN operates by calculating the distance (usually Euclidean) between a new instance and all training instances, identifying the *k* nearest neighbors, and assigning the class label based on the majority vote among these neighbors. The choice of *k* is crucial; a small *k* can lead to noise sensitivity, while a large *k* may smooth out important patterns.
+
+**Train the K-Nearest Model**
+```{r}
+if (file.exists("KNNModel_bal.rds")) {
+  KNNModel_bal <- readRDS("KNNModel_bal.rds")
+  message("Loaded pre-trained KNN model.")
+} else {
+  set.seed(123)
+  tic()
+  KNNModel_bal <- train(Mortality ~ ., 
+                    data = over, 
+                    method = "knn", 
+                    trControl = control,
+                    preProcess = c("center", "scale"))
+  toc()
+  
+  saveRDS(KNNModel_bal, "KNNModel_bal.rds")
+  message("Trained and saved new KNN model.")
+}
+```
+
+### View the Model
+```{r}
+KNNModel_bal
+```
+
+## View the Best Tune
+```{r}
+KNNModel_bal$bestTune
+```
+
+## Plot the Model
+```{r}
+plot(KNNModel_bal)
+```
+
+## Prediction & Evaluation of the KNN model performance metrics
+```{r}
+KNNpred = predict(KNNModel_bal, newdata = test)
+KNN_CM <- confusionMatrix(KNNpred, test$Mortality, positive = "Yes", mode='everything')
+KNN_CM
+```
+
+## Plot of Confusion Matrix of KNN
+```{r}
+#load required packages
+library(reshape2)
+library(scales)
+# Create the confusion matrix
+conf_matrix <- matrix(c(139, 92, 51, 315), nrow = 2, byrow = TRUE)
+# Name the rows and columns
+rownames(conf_matrix) <- c("No","Yes")
+colnames(conf_matrix) <- c("No","Yes")
+# Melt the matrix for ggplot
+conf_df <- melt(conf_matrix)
+# Plot
+ggplot(conf_df, aes(x = Var2, y = Var1, fill = value)) +
+  geom_tile(color = "white") +
+  geom_text(aes(label = value), color = "black", size = 6) +
+  scale_fill_gradient(low = "white", high = "blue") +
+  labs(title = "KNN Confusion Matrix", x = "Predicted label", y = "True label") +
+  theme_minimal() +
+  theme(
+    plot.title = element_text(hjust = 0.5, face = "bold"),
+    axis.title.x = element_text(face = "bold"),
+    axis.title.y = element_text(face = "bold"),
+    axis.text = element_text(face = "bold")
+  )
+```
+
+## Prepare data for explain() function
+```{r}
+train$Mortality <- ifelse(train$Mortality == "Yes", 1, 0)
+```
+
+### Create the explainer Object
+```{r}
+explainer_3 <- explain(model = KNNModel_bal,
+                     data = train[, -which(names(train) =="Mortality")],  
+                     y = train$Mortality,                                 
+                     label = "Local Explanation with DALEX for KNN")
+explainer_3
+```
+
+```{r}
+head(train)
+```
+
+This creates an explainer object used by the DALEX and ingredients packages for interpretability methods
+
+```{r}
+new_observation_3 <- test[3, -which(names(test)=="Mortality")]  # Select a test instance
+# Break Down explanation for the instance
+local_explanation_3 <- predict_parts(explainer_3, new_observation_3)
+local_explanation_3
+```
+
+### Plot local explanation
+```{r}
+bp_p5<-plot(local_explanation_3)
+bp_p5
+```
+
+## SHAP explanation
+
+```{r}
+shap_values_3 <- predict_parts(explainer_3, new_observation_3, type = "shap")
+shap_p5<-plot(shap_values_3)
+shap_p5
+```
+
+## Partial Dependence Plot for Temperature
+```{r, fig.height=5, fig.width=7}
+pdp <- model_profile(explainer_3, variables = "Maternal_Age", type = "partial")
+plot(pdp)
+```
+
+## Naive Bayes NB
+Naive Bayes is a simple yet effective classification algorithm based on Bayes' theorem, which assumes independence among predictors. It is particularly useful for large datasets and text classification tasks. The algorithm calculates the probability of each class given the features and selects the class with the highest probability as the prediction.
+
+```{r}
+train$Mortality <- factor(train$Mortality, 
+                          levels = c(1,0), 
+                          labels = c("Yes", "No"))
+```
+
+```{r}
+head(train)
+```
+
+```{r}
+if (file.exists("NBModel_bal.rds")) {
+  NBModel_bal <- readRDS("NBModel_bal.rds")
+  message("Loaded pre-trained Naive Bayes model.")
+} else {
+  set.seed(123)  ## Ensures reproducibility
+  tic()
+  NBModel_bal <- train(Mortality ~ ., 
+                   data = over, 
+                   method = "naive_bayes", 
+                   trControl = control,
+                   preProcess = c("center", "scale"))
+  toc()
+  
+  saveRDS(NBModel_bal, "NBModel_bal.rds")
+  message("Trained and saved new Naive Bayes model.")
+}
+```
+
+## View the Model
+```{r}
+NBModel_bal
+```
+
+## View the Best Tune
+```{r}
+NBModel_bal$bestTune
+```
+
+## View the Results
+```{r}
+NBModel_bal$results
+```
+
+## Plot the Model
+```{r}
+plot(NBModel_bal)
+```
+
+## Prediction & Evaluation of the NB model performance metrics
+```{r}
+NBpred = predict(NBModel_bal, newdata = test)
+NB_CM <- confusionMatrix(NBpred, test$Mortality, positive = "Yes", mode='everything')
+NB_CM
+```
+
+## Plot of Confusion Matrix of NB
+```{r}
+#load required packages
+library(reshape2)
+library(scales)
+# Create the confusion matrix
+conf_matrix <- matrix(c(157, 51, 33, 359), nrow = 2, byrow = TRUE)
+# Name the rows and columns
+rownames(conf_matrix) <- c("No","Yes")
+colnames(conf_matrix) <- c("No","Yes")
+# Melt the matrix for ggplot
+conf_df <- melt(conf_matrix)
+# Plot
+ggplot(conf_df, aes(x = Var2, y = Var1, fill = value)) +
+  geom_tile(color = "white") +
+  geom_text(aes(label = value), color = "black", size = 6) +
+  scale_fill_gradient(low = "white", high = "blue") +
+  labs(title = "Naive Bayes Confusion Matrix", x = "Predicted label", y = "True label") +
+  theme_minimal() +
+  theme(
+    plot.title = element_text(hjust = 0.5, face = "bold"),
+    axis.title.x = element_text(face = "bold"),
+    axis.title.y = element_text(face = "bold"),
+    axis.text = element_text(face = "bold")
+  )
+```
+
+## Prepare data for explain() function
+```{r}
+train$Mortality <- ifelse(train$Mortality == "Yes", 1, 0)
+# Create the explainer Object
+explainer_4 <- explain(model = NBModel_bal,
+                     data = train[, -which(names(train) =="Mortality")],  
+                     y = train$Mortality,                                 
+                     label = "Local Explanation with DALEX for Naive Bayes")
+explainer_4
+```
+
+This creates an explainer object used by the DALEX and ingredients packages for interpretability methods
+
+```{r}
+new_observation_3 <- test[3, -which(names(test)=="Mortality")]  # Select a test instance
+# Break Down explanation for the instance
+local_explanation_4 <- predict_parts(explainer_4, new_observation_3)
+# Plot local explanation
+plot(local_explanation_4)
+```
+
+### SHAP explanation
+```{r}
+shap_values_4 <- predict_parts(explainer_4, new_observation_3, type = "shap")
+plot(shap_values_4)
+```
+
+## Partial Dependence Plot for Temperature
+```{r, fig.height=5, fig.width=7}
+pdp <- model_profile(explainer_4, variables = "Maternal_Age", type = "partial")
+plot(pdp)
+```
+
+
+# Random Forest 
+```{r}
+train$Mortality <- factor(train$Mortality, levels = c(1, 0),
+                          labels = c("Yes", "No"))
+```
+
+## Training the RF model
+```{R}
+if (file.exists("RFModel_bal.rds")) {
+  RFModel_bal <- readRDS("RFModel_bal.rds")
+  message("Loaded pre-trained Random Forest model.")
+} else {
+  set.seed(123)  ## Ensures reproducibility
+  tic()
+  RFModel_bal <- train(Mortality ~ ., 
+                   data = over, 
+                   method = "rf", 
+                   trControl = control)
+  toc()
+  
+  saveRDS(RFModel_bal, "RFModel_bal.rds")
+  message("Trained and saved new Random Forest model.")
+}
+```
+
+### View the Model
+```{r}
+RFModel_bal
+```
+
+### Plot the Model
+```{r}
+plot(RFModel_bal)
+```
+
+## Prediction & Evaluation of the RF model performance metrics
+```{R}
+RFpred=predict(RFModel_bal,newdata = test)
+# Evaluation of the RF model performance metrics
+RF_CM<- confusionMatrix(RFpred, test$Mortality, positive = "Yes", mode='everything')
+RF_CM
+```
+
+## Plot of Confusion Matrix of Random Forest
+```{r}
+#load required packages
+library(reshape2)
+library(scales)
+
+# Create the confusion matrix
+conf_matrix <- matrix(c(107, 2, 83, 408), nrow = 2, byrow = TRUE)
+
+# Name the rows and columns
+rownames(conf_matrix) <- c("No","Yes")
+colnames(conf_matrix) <- c("No","Yes")
+
+# Melt the matrix for ggplot
+conf_df <- melt(conf_matrix)
+
+# Plot
+ggplot(conf_df, aes(x = Var2, y = Var1, fill = value)) +
+  geom_tile(color = "white") +
+  geom_text(aes(label = value), color = "black", size = 6) +
+  scale_fill_gradient(low = "white", high = "blue") +
+  labs(title = "Random Forest Confusion Matrix", x = "Predicted label", y = "True label") +
+  theme_minimal() +
+  theme(
+    plot.title = element_text(hjust = 0.5, face = "bold"),
+    axis.title.x = element_text(face = "bold"),
+    axis.title.y = element_text(face = "bold"),
+    axis.text = element_text(face = "bold")
+  )
+
+```
+
+
+## Importance of features in a Random Model
+```{R}
+var_imp <-varImp(RFModel_bal)
+ggplot(var_imp, aes(x = reorder(Variable, Importance), y = importance)) +
+  geom_bar(stat = "identity", fill = "steelblue") +
+  coord_flip() +
+  xlab("Variable") +
+  ylab("Importance") +
+  ggtitle("Feature Importance Plot for RF Model") +
+  theme(plot.title = element_text(hjust = 0.5)) # Align the title to the center
+
+```
+
+## Prepare data for explain() function
+Converts the target variable from categorical ("Positive"/"Negative") to numeric (1 for Positive, 0 otherwise). Required for many ML models and for DALEX to interpret the output as binary classification.
+```{R}
+library(DALEX)
+train$Mortality <- ifelse(train$Mortality == "Yes", 1, 0) 
+
+# Create the explainer Object
+explainer_5 <- explain(model = RFModel_bal,
+                     data = train[, -which(names(train) =="Mortality")],  # Exclude the target column
+                     y = train$Mortality,                                 # Target values as vector
+                     label = "Local Explanation with DALEX for Random Forest")
+explainer_5
+```
+
+This creates an explainer object used by the DALEX and ingredients packages for interpretability methods
+
+## Select an instance to explain
+```{r}
+new_observation_3 <- test[3, -which(names(test)=="Mortality")]  # Select a test instance
+new_observation_3
+```
+
+## Break Down explanation for the instance
+```{r}
+local_explanation_5 <- predict_parts(explainer_5, new_observation_3)
+local_explanation_5
+```
+
+## Plot local explanation
+```{r}
+bp_p3<-plot(local_explanation_5)
+bp_p3
+```
+
+## View the test dataset
+```{r}
+head(test)
+```
+
+## SHAP(SHapley Additive exPlanations)
+The Shapley value helps explain how much each feature contributes to the prediction made by a machine
+learning model. It provides a way to fairly distribute the “credit” for the model’s output across all input
+features. By visualizing the SHAP plot, you can understand not only which features are important, but also
+how specific feature values that are driving predictions for individual cases.
+
+## SHAP explanation
+
+```{r}
+shap_values_5 <- predict_parts(explainer_5, new_observation_3, type = "shap")
+
+shap_p3<-plot(shap_values_5)
+shap_p3
+```
+
+## Partial Dependence Plot for Temperature
+```{r, fig.height=5, fig.width=7}
+pdp <- model_profile(explainer_5, variables = "Maternal_Age", type = "partial")
+plot(pdp)
+```
+
+# Extreme Gradient Boosting (XGBoost)
+```{r}
+train$Mortality <- factor(train$Mortality, 
+                          levels = c(1,0), 
+                          labels = c("Yes", "No"))
+```
+
+```{r}
+if (file.exists("XGBModel_bal.rds")) {
+  XGBModel_bal <- readRDS("XGBModel_bal.rds")
+  message("Loaded pre-trained XGBoost model.")
+} else {
+  set.seed(123)  ## Ensures reproducibility
+  tic()
+  XGBModel_bal <- train(Mortality ~ ., 
+                    data = over, 
+                    method = "xgbTree", 
+                    trControl = control,
+                    preProcess = c("center", "scale"))
+  toc()
+  
+  saveRDS(XGBModel_bal, "XGBModel_bal.rds")
+  message("Trained and saved new XGBoost model.")
+}
+```
+
+## View the Model
+```{r}
+XGBModel_bal
+```
+
+## View the Best Tune
+```{r}
+XGBModel_bal$bestTune
+```
+
+## View the Results
+```{r}
+XGBModel_bal$results
+```
+
+## Plot the Model
+```{r, fig.height=7, fig.width=10}
+plot(XGBModel_bal)
+```
+
+## Prediction & Evaluation of the XGBoost model performance metrics
+```{r}
+XGBpred = predict(XGBModel_bal, newdata = test)
+XGB_CM <- confusionMatrix(XGBpred, test$Mortality, positive = "Yes", mode='everything')
+XGB_CM
+```
+
+## Plot the Importance of Features in XGBoost Model
+```{r}
+library(ggplot2)
+var_imp_svm <- varImp(XGBModel_bal)$importance
+var_imp_svm$Variable <- rownames(var_imp_svm)
+colnames(var_imp_svm)[1] <- "Importance"
+ggplot(var_imp_svm, aes(x = reorder(Variable, Importance), y = Importance)) +
+  geom_bar(stat = "identity", fill = "steelblue") +
+  geom_text(aes(label = round(Importance, 2)), hjust = -0.1, size = 3.5) +  # Add text labels
+  coord_flip() +
+  xlab("Variable") +
+  ylab("Importance") +
+  #ggtitle("Feature Importance Plot for Support Vector Machines Model") +
+  ylim(0, max(var_imp_svm$Importance) * 1.1)  # Add headroom for labels
+```
+
+## Plot of Confusion Matrix of XGBoost
+```{r}
+#load required packages
+library(reshape2)
+library(scales)
+# Create the confusion matrix
+conf_matrix <- matrix(c(162, 12, 28, 398), nrow = 2, byrow = TRUE)
+# Name the rows and columns
+rownames(conf_matrix) <- c("No","Yes")
+colnames(conf_matrix) <- c("No","Yes")
+# Melt the matrix for ggplot
+conf_df <- melt(conf_matrix)
+# Plot
+ggplot(conf_df, aes(x = Var2, y = Var1, fill = value)) +
+  geom_tile(color = "white") +
+  geom_text(aes(label = value), color = "black", size = 6) +
+  scale_fill_gradient(low = "white", high = "blue") +
+  labs(title = "XGBoost Confusion Matrix", x = "Predicted label", y = "True label") +
+  theme_minimal() +
+  theme(
+    plot.title = element_text(hjust = 0.5, face = "bold"),
+    axis.title.x = element_text(face = "bold"),
+    axis.title.y = element_text(face = "bold"),
+    axis.text = element_text(face = "bold")
+  )
+```
+
+## Prepare data for explain() function
+```{r}
+train$Mortality <- ifelse(train$Mortality == "Yes", 1, 0)
+# Create the explainer Object
+explainer_6 <- explain(model = XGBModel_bal,
+                     data = train[, -which(names(train) =="Mortality")],  
+                     y = train$Mortality,                                 
+                     label = "Local Explanation with DALEX for XGBoost")
+explainer_6
+```
+
+
+```{r}
+new_observation_3 <- test[3, -which(names(test)=="Mortality")]  # Select a test instance
+# Break Down explanation for the instance
+local_explanation_6 <- predict_parts(explainer_6, new_observation_3)
+# Plot local explanation
+bp_p3<-plot(local_explanation_6)
+bp_p3
+```
+
+## SHAP(SHapley Additive exPlanations)
+```{r}
+shap_values_6 <- predict_parts(explainer_6, new_observation_3, type = "shap")
+shap_p3<-plot(shap_values_6)
+shap_p3
+```
+
+## Partial Dependence Plot for Temperature
+```{r}
+pdp <- model_profile(explainer_6, variables = "Maternal_Age", type = "partial")
+plot(pdp)
+```
+
+## Present the Results for all Models on Out-of-Sample
+```{r}
+model_metrics <- data.frame(
+  Model = c("LR Model", "SVM Model", "KNN-Model", "Naive Bayes", "Random Forest", "XGBoost"),
+  Sensitivity = c(LR_CM$byClass['Sensitivity'], 
+                  SVM_CM$byClass['Sensitivity'],
+                  KNN_CM$byClass['Sensitivity'], 
+                  NB_CM$byClass['Sensitivity'], 
+                  RF_CM$byClass['Sensitivity'],
+                  XGB_CM$byClass['Sensitivity']),
+  Specificity = c(LR_CM$byClass['Specificity'], 
+                  SVM_CM$byClass['Specificity'], 
+                  KNN_CM$byClass['Specificity'], 
+                  NB_CM$byClass['Specificity'],
+                  RF_CM$byClass['Specificity'],
+                  XGB_CM$byClass['Specificity']),
+  Precision = c(LR_CM$byClass['Pos Pred Value'],
+                SVM_CM$byClass['Pos Pred Value'],
+                KNN_CM$byClass['Pos Pred Value'],
+                NB_CM$byClass['Pos Pred Value'], 
+                RF_CM$byClass['Pos Pred Value'],
+                XGB_CM$byClass['Pos Pred Value']),
+  Recall = c(LR_CM$byClass['Recall'],
+             SVM_CM$byClass['Recall'],
+             KNN_CM$byClass['Recall'],
+             NB_CM$byClass['Recall'],
+             RF_CM$byClass['Recall'],
+             XGB_CM$byClass['Recall']),
+  F1_Score = c(LR_CM$byClass['F1'],
+               SVM_CM$byClass['F1'],
+               KNN_CM$byClass['F1'],
+               NB_CM$byClass['F1'],
+               RF_CM$byClass['F1'],
+               XGB_CM$byClass['F1']),
+  NPV = c(LR_CM$byClass['Neg Pred Value'],
+          SVM_CM$byClass['Neg Pred Value'],
+          KNN_CM$byClass['Neg Pred Value'],
+          NB_CM$byClass['Neg Pred Value'], 
+          RF_CM$byClass['Neg Pred Value'],
+          XGB_CM$byClass['Neg Pred Value']),
+  PPV = c(LR_CM$byClass['Pos Pred Value'],
+          SVM_CM$byClass['Pos Pred Value'],
+          KNN_CM$byClass['Pos Pred Value'],
+          NB_CM$byClass['Pos Pred Value'],
+          RF_CM$byClass['Pos Pred Value'],
+          XGB_CM$byClass['Pos Pred Value']),
+  Balanced_Accuracy = c(LR_CM$byClass['Balanced Accuracy'], 
+                        SVM_CM$byClass['Balanced Accuracy'],
+                        KNN_CM$byClass['Balanced Accuracy'],
+                        NB_CM$byClass['Balanced Accuracy'], 
+                        RF_CM$byClass['Balanced Accuracy'],
+                        XGB_CM$byClass['Balanced Accuracy']),
+  Kappa = c(LR_CM$overall['Kappa'],
+            SVM_CM$overall['Kappa'],
+            KNN_CM$overall['Kappa'],
+            NB_CM$overall['Kappa'],
+            RF_CM$overall['Kappa'],
+            XGB_CM$overall['Kappa'])
+)
+```
+
+## Present the results
+```{r}
+model_metrics %>%
+  knitr::kable(caption = "Model Performance Metrics", digits = 3) %>%
+  kableExtra::kable_styling(full_width = F, position = "left") %>%
+  kableExtra::column_spec(1, bold = T) %>%
+  kableExtra::column_spec(2:10, color = "black", background = "lightblue")
+```
+
+## RESAMPLING.
+### collect all resamples and compare
+```{r}
+results <- resamples(list(LR = LRModel_bal,
+                          KNN = KNNModel_bal,
+                          SVM=SVMModel_bal, 
+                          NB = NBModel_bal,
+                          RF=RFModel_bal,
+                          XGB=XGBModel_bal
+                          ))
+```
+
+### summarize the distributions of the results 
+```{r}
+summary(results)
+```
+
+### boxplots of results
+```{r}
+bwplot(results)
+```
+
+```{r}
+bwplot(results, layout =c(2,3), scale = "free", as.table=TRUE)
+```
+
+### dot plots of results
+```{r}
+dotplot(results)
+```
+
+```{r}
+dotplot(results, layout =c(3,2), scale = "free", as.table=TRUE)
+```
+
+
+
+### Combine the ROC Curves and AUC values in the legend bottom right in One plot
+```{r}
+library(ROCR)
+
+# Predictions for KNN
+predknn <- predict(KNNModel_bal, newdata = test, type = "prob")
+pred_knn <- prediction(predknn[, "Yes"], test$Mortality)
+perf_knn <- performance(pred_knn, "tpr", "fpr")
+auc_knn <- performance(pred_knn, "auc")@y.values[[1]]
+
+# Prediction for Naive Bayes
+prednb <- predict(NBModel_bal, newdata = test, type = "prob")
+pred_nb <- prediction(prednb[, "Yes"], test$Mortality)
+perf_nb <- performance(pred_nb, "tpr", "fpr")
+auc_nb <- performance(pred_nb, "auc")@y.values[[1]]
+
+# Predictions for Support Vector Machines
+predsvm <- predict(SVMModel_bal, newdata = test, type = "prob")
+pred_svm <- prediction(predsvm[, "Yes"], test$Mortality)
+perf_svm <- performance(pred_svm, "tpr", "fpr")
+auc_svm <- performance(pred_svm, "auc")@y.values[[1]]
+
+# Logistic Regression Predictions
+predlr <- predict(LRModel_bal, newdata = test, type = "prob")
+pred_lr <- prediction(predlr[, "Yes"], test$Mortality)
+perf_lr <- performance(pred_lr, "tpr", "fpr")
+auc_lr <- performance(pred_lr, "auc")@y.values[[1]]
+
+# Predictions for Random Forest
+predrf <- predict(RFModel_bal, newdata = test, type = "prob")
+pred_rf <- prediction(predrf[, "Yes"], test$Mortality)
+perf_rf <- performance(pred_rf, "tpr", "fpr")
+auc_rf <- performance(pred_rf, "auc")@y.values[[1]]
+
+# Extreme Gradient Boosting Predictions
+predxgb <- predict(XGBModel_bal, newdata = test, type = "prob")
+pred_xgb <- prediction(predxgb[, "Yes"], test$Mortality)
+perf_xgb <- performance(pred_xgb, "tpr", "fpr")
+auc_xgb <- performance(pred_xgb, "auc")@y.values[[1]]
+```
+
+### Plot ROC curves on the same graph
+```{r,fig.height=8, fig.width=10}
+plot(perf_rf, col = "blue", lwd = 1.5)#, 
+     #main = "ROC Curve Comparison for KNN, Naive Bayes, SVM and Random Forest")
+legend("bottomright", legend = c(paste("Random Forest AUC =", round(auc_rf, 1))),
+       col = c("blue", "green","purple", "red"), lwd = 1)
+grid()    # Add grid for better visualization
+```
+
+
+### Plot ROC curves on the same graph
+```{r,fig.height=5, fig.width=8}
+plot(perf_knn, col = "blue", lwd = 1.5)#, 
+     #main = "ROC Curve Comparison for KNN, Naive Bayes, SVM and Random Forest")
+plot(perf_nb, col = "green", lwd = 1.5, add = TRUE)
+plot(perf_svm, col = "purple", lwd = 1.5, add = TRUE)
+plot(perf_lr, col = "red", lwd = 1.5, add = TRUE)
+plot(perf_xgb, col = "orange", lwd = 1.5, add = TRUE)
+plot(perf_rf, col = "black", lwd = 1.5, add = TRUE)
+legend("bottomright", legend = c(paste("KNN AUC =", round(auc_knn, 3)),
+                                 paste("Naive Bayes AUC =", round(auc_rf, 3)),
+                                 paste("SVM AUC =", round(auc_svm, 3)),
+                                 paste("Logistic Regression AUC =", round(auc_lr, 3)),
+                                 paste("Random Forest AUC =", round(auc_rf, 3)),
+                                 paste("XGBoost AUC =", round(auc_xgb, 3)),
+                                 paste("SVM AUC =", round(auc_svm, 3))),
+       col = c("blue", "green","purple", "red","orange","black" ), lwd = 1)
+grid()    # Add grid for better visualization
+```
+**ASSIGNMENT(Try for other Models)**
+NB: You can try other models like XGBoost, LightGBM, CatBoost, etc. by following the same pattern as above.
+
+## Combine Plot
+### Model Breakdown Profile
+```{r, fig.width=18, fig.height=6}
+library(ggplot2)
+library(gridExtra)
+library(grid)
+bp_combined <- grid.arrange(bp_p1, bp_p5, bp_p3, ncol = 3)
+```
+
+```{r}
+# Save the combined plot
+ggsave("model_breakdown_profile_combined.png", plot = bp_combined, width = 18, height = 6, dpi = 300)
+```
+
+## SHAP Plot
+```{r, fig.width=20, fig.height=6}
+shap_combined <- grid.arrange(shap_p1, shap_p5, shap_p3, ncol = 3)
+shap_combined
+ggsave("shap_plot_combined.png", plot = shap_combined, width = 18, height = 6, dpi = 300)
+
+```
+
+
+
+
+
+
+
+
+
+
+
+

@@ -1,0 +1,541 @@
+---
+title: "Survival Analysis for Mortality Risk Assessment"
+author: '*LUMUMBA W. VICTOR*'
+date: "`r format(Sys.time(), '%B %d, %Y')`"
+output:
+  pdf_document:
+    toc: yes
+  html_document:
+    toc: yes
+    fig_width: 10
+    fig_height: 10
+  word_document:
+    toc: yes
+---
+
+\newpage
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, warning=FALSE,comment = NA, message=FALSE,
+                      fig.height=4, fig.width=6)
+```
+
+## SURVIVAL ANALYSIS (Part One)
+In many cancer studies, the main outcome under assessment is the time to an event of interest. The generic name for the time is survival time, although it may be applied to the time ‘survived’ from complete remission to relapse or progression as equally as to the time from diagnosis to death. If the event occurred in all individuals, many methods of analysis would be applicable. However, it is usual that at the end of follow-up some of the individuals have not had the event of interest, and thus their true time to event is unknown. Further, survival data are rarely Normally distributed, but are skewed and comprise typically of many early events and relatively few late ones. It is these features of the data that make the special methods called survival analysis necessary.
+
+This paper is the first of a series of four articles that aim to introduce and explain the basic concepts of survival analysis. Most survival analyses in cancer journals use some or all of Kaplan–Meier (KM) plots, logrank tests, and Cox (proportional hazards) regression. We will discuss the background to, and interpretation of, each of these methods but also other approaches to analysis that deserve to be used more often. In this first article, we will present the basic concepts of survival analysis, including how to produce and interpret survival curves, and how to quantify and test survival differences between two or more groups of patients. Future papers in the series cover multivariate analysis and the last paper introduces some more advanced concepts in a brief question and answer format. More detailed accounts of these methods can be found in books written specifically about survival analysis, for example, Collett (1994), Parmar and Machin (1995) and Kleinbaum (1996). In addition, individual references for the methods are presented throughout the series. Several introductory texts also describe the basis of survival analysis, for example, Altman (2003) and Piantadosi (1997).
+
+### Run the command below to eliminate # symbol in the Rmarkdown file
+```{r}
+knitr::opts_chunk$set(comment = NA)
+```
+
+### Set up the script to remove scientific notation
+Use the command below to ensure that the output values are not written in scientific notation. 
+```{r}
+options(scipen=999)
+```
+
+### Activate the necessary packages
+```{r}
+library(survival)
+library(ggplot2)
+library(dplyr)
+library(tidyverse)
+library(survminer)
+library(magrittr)
+library(ggpubr)
+library(stargazer)
+library(ggfortify)
+library(simsurv)
+```
+
+### Load the dataset
+```{r}
+my_data<-read.csv("mortality_survival_data.csv")
+head(my_data)
+```
+
+### View the first few observations
+```{r}
+library(kableExtra)
+knitr::kable(head(my_data,10))
+```
+
+### View the last few observations
+```{r}
+knitr::kable(tail(my_data,10))
+```
+
+### Convert all the Character variables into factors
+```{r}
+my_data<-my_data %>%
+  mutate_if(is.character, as.factor)
+```
+
+### Note:
+A patient is scored as censored if he or she did not suffer the outcome of interest. In survival analysis, patients who do not have an “event” during a specified period are said to have censored observation.
+
+### Read variable name
+```{r}
+names(my_data)
+```
+
+### Attach the dataset
+```{r}
+attach(my_data)
+```
+
+## Kaplan Meier Survival Model
+Kaplan-Meier estimate is one of the best options to be used to measure the fraction of subjects living for a certain amount of time after treatment. In clinical trials or community trials, the effect of an intervention is assessed by measuring the number of subjects survived or saved after that intervention over a period of time. The time starting from a defined point to the occurrence of a given event, for example death is called as survival time and the analysis of group data as survival analysis. This can be affected by subjects under study that are uncooperative and refused to be remained in the study or when some of the subjects may not experience the event or death before the end of the study, although they would have experienced or died if observation continued, or we lose touch with them midway in the study. We label these situations as censored observations. The Kaplan-Meier estimate is the simplest way of computing the survival over time in spite of all these difficulties associated with subjects or situations. The survival curve can be created assuming various situations. It involves computing of probabilities of occurrence of event at a certain point of time and multiplying these successive probabilities by any earlier computed probabilities to get the final estimate. This can be calculated for two groups of subjects and also their statistical difference in the survivals. This can be used in Ayurveda research when they are comparing two drugs and looking for survival of subjects.
+
+### Fit the model
+```{r}
+km.model<-survfit(Surv(Time,Mortality)~1,
+                  type="kaplan-meier")
+```
+
+#### What is ~1
+Since we have no x-variable, we must put a 1 there, its just survival, no variable to relate it to. In the command above, we specified the model, however, if we don't the model, the system will fit the Kaplan-meier model by default.  
+
+#### Summaries of the model
+```{r}
+km.model
+```
+
+This gives the MEDIAN survival and confidence interval (CI) for it. From the results above, we have 26 individuals and 12 events. The results also gives the median survival time. From the results, more than half of the people survived beyond 638 days. 
+
+### Model summary
+```{r}
+summary(km.model)
+```
+
+From the summary table above, at time (59 days) 26 individuals were at risk and an event occurred. In other words, and individual died. Additionally, beyond 59 days, the probability of an individual surviving is 96.2%. Further, from the summary table above, we are 95% confident that there are 89% to 100% chances of survival beyond 59 days. At time 115 days, 25 individuals were at risk and one died. The probability of survival beyond 115 days is 92.3% with the standard error of 0.0523. Besides, we are 95% confident that beyond 115 days, there are 82.6% to 100% chances of survival. 
+
+### Plot the model
+```{r, fig.height=8, fig.width=10}
+plot(km.model,conf.int = F,xlab = "Time(days)",
+ylab="%Alive=S(t)",main="Kaplan-Meier Model")
+```
+
+From the command above, we provide conf.int = F, if we do not want the coefficient level in the plot. Consider the plot below with confidence level. 
+
+```{r, fig.height=8, fig.width=10}
+plot(km.model,conf.int = TRUE,xlab = "Time(days)",
+ylab="%Alive=S(t)",main="Kaplan-Meier Model", las=1)
+```
+
+
+From the graph above, you get the reason why why the median survival days is 638. 
+
+```{r, fig.height=8, fig.width=10}
+plot(km.model,conf.int = TRUE,xlab = "Time(days)",
+ylab="%Alive=S(t)",main="Kaplan-Meier Model", las=1)
+abline(h=0.5,col="red")
+```
+
+Remember we can also include a 'tick' where there is a censored observation by using the "mark-time" argument. 
+```{r, fig.height=8, fig.width=10}
+plot(km.model,conf.int = TRUE,xlab = "Time(days)",
+ylab="%Alive=S(t)",main="Kaplan-Meier Model", las=1, mark.time = T)
+```
+
+```{r}
+km.model2<-survfit(Surv(Time,Mortality)~Delivery_Method,
+                  type="kaplan-meier", data = my_data)
+```
+
+### Plot the model
+```{r, fig.height=8, fig.width=10}
+plot(km.model2,conf.int = FALSE,xlab = "Time(days)",
+ylab="%Alive=S(t)",main="K-M Model: Survival Analysis", las=1)
+```
+
+```{r, fig.height=8, fig.width=10}
+ggsurvplot(km.model2,data = my_data, pval = TRUE)
+```
+
+### Alternatively, 
+```{r, fig.height=8, fig.width=10}
+plot(km.model2, conf.int = FALSE,xlab = "Time(days)",ylab = "Survival Probability",main="K-M model: Survival Analysis", col = c("red","blue"),las=1,lwd=2,mark.time = T)
+
+## legend 
+legend(100, 0.2, legend = c("Delivery Method 0","Delivery Method 1"),lty = 1,lwd = 2,col=c("red","blue"),bty = "",cex = 0.6)
+```
+
+### Display the summary
+```{r}
+km.model2
+```
+### Display the model summary
+```{r}
+summary(km.model2)
+```
+
+### Discussion
+* Are the two survival functions statistically different *
+* What do you think? Just visually comparing the two *
+
+From the graph, we can argue that survival differs significantly across the two age category. Individuals below 50 years seems to have a higher survival probability as compared to individuals above 50 years. 
+
+## Mathematical Proof
+### Ho: Survival in the two age groups is the same
+### Ha: Survival in the two age groups is not the same
+
+```{r}
+survdiff(Surv(Time,Mortality)~Delivery_Method, data = my_data)
+```
+
+## SURVIVAL ANALYSIS (Part Two)
+### Cox-Proportional Harzard Model (a)
+The Cox proportional-hazards model (Cox, 1972) is essentially a regression model commonly used statistical in medical research for investigating the association between the survival time of patients and one or more predictor variables.
+
+In the previous chapter (survival analysis basics), we described the basic concepts of survival analyses and methods for analyzing and summarizing survival data, including:
+
+* the definition of hazard and survival functions,
+* the construction of Kaplan-Meier survival curves for different patient groups
+* the logrank test for comparing two or more survival curves
+
+The above mentioned methods - Kaplan-Meier curves and logrank tests - are examples of univariate analysis. They describe the survival according to one factor under investigation, but ignore the impact of any others.Additionally, Kaplan-Meier curves and logrank tests are useful only when the predictor variable is categorical (e.g.: treatment A vs treatment B; males vs females). They don’t work easily for quantitative predictors such as gene expression, weight, or age.
+An alternative method is the Cox proportional hazards regression analysis, which works for both quantitative predictor variables and for categorical variables. Furthermore, the Cox regression model extends survival analysis methods to assess simultaneously the effect of several risk factors on survival time.
+
+The Cox proportional hazards model is called a semi-parametric model, because there are no assumptions about the shape of the baseline hazard function. There are however, other assumptions as noted above (i.e., independence, changes in predictors produce proportional changes in the hazard regardless of time, and a linear association between the natural logarithm of the relative hazard and the predictors). There are other regression models used in survival analysis that assume specific distributions for the survival times such as the exponential, Weibull, Gompertz and log-normal distributions1,8. The exponential regression survival model, for example, assumes that the hazard function is constant. Other distributions assume that the hazard is increasing over time, decreasing over time, or increasing initially and then decreasing. Example 5 will illustrate estimation of a Cox proportional hazards regression model and discuss the interpretation of the regression coefficients.
+
+
+### Fit the model
+```{r}
+cox.model<-coxph(Surv(Time,Mortality)~Delivery_Method+Maternal_Age, data = my_data)
+```
+
+### Display the model summary
+```{r}
+summary(cox.model)
+```
+
+The Cox proportional hazards regression model was conducted to examine the influence of delivery method and maternal age on mortality risk over time. The model included 2,000 participants, with 600 mortality events observed during the study period. The results revealed that delivery method was a statistically significant predictor of mortality, $\beta = 0.215, SE = 0.086, z = 2.495, p = .013$. The hazard ratio (HR) for delivery method was 1.24, 95% CI \[1.05, 1.47], indicating that, holding maternal age constant, individuals with the specified delivery method had a 24% higher risk of mortality compared to the reference category.
+
+Maternal age was also found to be a significant predictor of mortality, $\beta = 0.024, SE = 0.005, z = 4.949, p < .001$. The hazard ratio for maternal age was 1.02, 95% CI \[1.01, 1.03], suggesting that for each additional year of maternal age, the risk of mortality increased by approximately 2%, controlling for delivery method. These findings underscore that both maternal age and delivery method independently contribute to mortality risk, although the effect size of maternal age was comparatively smaller on a per-unit scale.
+
+Overall model performance was evaluated using several test statistics. The concordance index was 0.565 (SE = 0.012), which, while above chance, indicates modest discriminative ability in distinguishing survival outcomes. The likelihood ratio test, Wald test, and score test all indicated that the overall model was highly significant, $\chi^2(2) = 29.92, p < .001$; $\chi^2(2) = 29.83, p < .001$; and $\chi^2(2) = 30.04, p < .001$, respectively. Collectively, these results demonstrate that delivery method and maternal age are important risk factors for mortality, though additional variables may be needed to further enhance predictive accuracy.
+
+
+
+### Comparing the nested models using likelihood ratio test (LRT); [can we drop ECOG performance status]
+```{r}
+cox.model<-coxph(Surv(Time,Mortality)~Delivery_Method+Maternal_Age, data = my_data)
+cox.model2<-coxph(Surv(Time,Mortality)~Delivery_Method, data = my_data)
+```
+
+### Perform the Likelihood Ratio Test
+The test aims to establish whether dropping ECOG performance would better or worsen our model significantly. Consider the command below.
+```{r}
+anova(cox.model2,cox.model,test = "LRT")
+```
+
+An analysis of deviance was conducted to assess the incremental contribution of maternal age to the prediction of mortality when added to a Cox proportional hazards model that initially included only delivery method as a predictor. In the first model, delivery method was entered as the sole covariate. The log-likelihood for this model was $-4383.1$. When maternal age was added in the second model, the log-likelihood improved to $-4370.8$. The difference in model fit between the two models was statistically significant, $\chi^2(1) = 24.72, p < .001$, indicating that the inclusion of maternal age substantially improved the explanatory power of the model.
+
+This result suggests that maternal age provides unique and significant information about mortality risk that is not captured by delivery method alone. The improvement in model fit highlights maternal age as an important predictor of survival outcomes, over and above delivery method. Specifically, the significant chi-square test confirms that the effect of maternal age is not redundant and that it contributes meaningfully to understanding variations in mortality hazards.
+
+Taken together with the earlier Cox regression results, these findings reinforce the importance of considering both clinical and demographic factors in mortality risk modeling. While delivery method accounts for part of the variability in mortality, maternal age adds further predictive utility, strengthening the overall model. These results provide empirical support for the inclusion of maternal age in survival analyses of maternal and neonatal outcomes, thereby enhancing the robustness and accuracy of risk prediction in this context.
+
+### Cox proportional hazard model (b)
+### Fit the model with numeric X-variable
+```{r}
+names(my_data)
+```
+
+```{r}
+cox.model3<-coxph(Surv(Time,Mortality)~Delivery_Method+Maternal_Age+Birth_Weight_kg+Maternal_Nutrition_Score+Smoking_During_Pregnancy+Gestational_Age_weeks+Apgar_Score_5min+Apgar_Score_1min, data = my_data)
+```
+
+#### Display summary statistics
+```{r}
+summary(cox.model3)
+```
+
+```{r}
+# install.packages("knitr")   # if not already installed
+library(knitr)
+
+results <- data.frame(
+  Variable = c("Delivery_Method", "Maternal_Age", "Birth_Weight_kg", 
+               "Maternal_Nutrition_Score", "Smoking_During_Pregnancy", 
+               "Gestational_Age_weeks", "Apgar_Score_5min", "Apgar_Score_1min"),
+  Coefficient = c(0.227, 0.019, -0.623, -0.133, 0.363, -0.145, -0.271, -0.227),
+  HR = c(1.255, 1.019, 0.536, 0.875, 1.438, 0.865, 0.762, 0.797),
+  SE = c(0.087, 0.005, 0.068, 0.016, 0.118, 0.014, 0.016, 0.016),
+  z_value = c(2.619, 3.964, -9.168, -8.249, 3.091, -10.519, -16.597, -14.036),
+  p_value = c(0.00881, 0.0000738, "<0.001", "<0.001", 0.00199, "<0.001", "<0.001", "<0.001"),
+  CI_lower = c(1.059, 1.009, 0.469, 0.848, 1.142, 0.842, 0.738, 0.772),
+  CI_upper = c(1.487, 1.028, 0.613, 0.903, 1.811, 0.889, 0.787, 0.822)
+)
+
+kable(results, digits = 3, 
+      caption = "Cox Proportional Hazards Regression Results (n = 2000, events = 600)")
+```
+
+## Interpretation of exponential coefficient.
+A multivariable Cox proportional hazards regression model was estimated to evaluate the joint effects of delivery method, maternal age, birth weight, maternal nutrition, smoking during pregnancy, gestational age, and Apgar scores at 1 and 5 minutes on mortality risk. The analysis included 2,000 participants, with 600 mortality events recorded during follow-up.
+
+Results indicated that several predictors were statistically significant. Delivery method emerged as an independent risk factor for mortality, $\beta = 0.227, SE = 0.087, z = 2.619, p = .009$, with a hazard ratio (HR) of 1.25, 95% CI \[1.06, 1.49]. This suggests that certain delivery methods were associated with a 25% increased risk of mortality relative to the reference category, after adjusting for all other variables. Maternal age also significantly predicted mortality, $\beta = 0.019, SE = 0.005, z = 3.964, p < .001$, with an HR of 1.02, 95% CI \[1.01, 1.03], indicating that each additional year of maternal age was associated with a 1.9% increase in mortality risk.
+
+Birth weight demonstrated a protective effect, $\beta = -0.623, SE = 0.068, z = -9.168, p < .001$, HR = 0.54, 95% CI \[0.47, 0.61], meaning that higher birth weight was strongly associated with reduced mortality risk. Similarly, higher maternal nutrition scores significantly lowered the hazard of mortality, $\beta = -0.133, SE = 0.016, z = -8.249, p < .001$, HR = 0.88, 95% CI \[0.85, 0.90]. Smoking during pregnancy was a positive risk factor, $\beta = 0.363, SE = 0.118, z = 3.091, p = .002$, HR = 1.44, 95% CI \[1.14, 1.81], suggesting that infants of mothers who smoked faced a 44% higher risk of mortality.
+
+Gestational age was another strong protective predictor, $\beta = -0.145, SE = 0.014, z = -10.519, p < .001$, HR = 0.86, 95% CI \[0.84, 0.89], indicating that each additional week of gestation decreased the risk of mortality by about 14%. Likewise, both Apgar scores were highly significant: Apgar at 5 minutes, $\beta = -0.271, SE = 0.016, z = -16.597, p < .001$, HR = 0.76, 95% CI \[0.74, 0.79], and Apgar at 1 minute, $\beta = -0.227, SE = 0.016, z = -14.036, p < .001$, HR = 0.80, 95% CI \[0.77, 0.82]. Higher Apgar scores were thus associated with substantial reductions in mortality risk.
+
+Model performance statistics confirmed the robustness of the findings. The concordance index was 0.809 (SE = 0.008), indicating strong discriminative ability. Overall model fit was highly significant, as evidenced by the likelihood ratio test, $\chi^2(8) = 766.3, p < .001$; the Wald test, $\chi^2(8) = 723.8, p < .001$; and the score test, $\chi^2(8) = 756.3, p < .001$.
+
+In sum, this multivariable analysis demonstrates that while delivery method and maternal age are independent risk factors for mortality, protective factors such as higher birth weight, better maternal nutrition, longer gestational age, and higher Apgar scores substantially reduce mortality risk. Smoking during pregnancy, conversely, significantly increases risk. These findings highlight the multifactorial nature of survival outcomes and underscore the importance of addressing modifiable maternal and neonatal health factors to improve survival probabilities.
+
+
+
+### Comparing the nested models using likelihood ratio test (LRT)
+```{r}
+cox.model3<-coxph(Surv(Time,Mortality)~Delivery_Method+Maternal_Age+Birth_Weight_kg+Maternal_Nutrition_Score+Smoking_During_Pregnancy+Gestational_Age_weeks+Apgar_Score_5min+Apgar_Score_1min, data = my_data)
+
+cox.model4<-coxph(Surv(Time,Mortality)~Maternal_Age+Birth_Weight_kg+Maternal_Nutrition_Score+Smoking_During_Pregnancy+Gestational_Age_weeks+Apgar_Score_5min+Apgar_Score_1min, data = my_data)
+```
+
+### Perform the Likelihood Ratio Test
+The test aims to establish whether dropping gender would better or worsen our model significantly. Consider the command below.
+
+```{r}
+anova(cox.model4,cox.model3,test = "LRT")
+```
+
+### Interpretation
+
+An analysis of deviance was conducted to compare two nested Cox proportional hazards models. Model 1 included maternal age, birth weight, maternal nutrition score, smoking during pregnancy, gestational age, and Apgar scores at 1 and 5 minutes. Model 2 extended Model 1 by including delivery method as an additional predictor. The improvement in model fit was statistically significant, $\chi^2(1) = 6.70, p = .010$, indicating that delivery method provides unique explanatory power for mortality risk beyond the effects of maternal and neonatal covariates.
+
+### Run the model
+```{r}
+cox.model5<-coxph(Surv(Time,Mortality)~Delivery_Method+Maternal_Age+Birth_Weight_kg+Maternal_Nutrition_Score+Smoking_During_Pregnancy+Gestational_Age_weeks+Apgar_Score_5min+Apgar_Score_1min, data = my_data)
+```
+
+### Display Summary statistics
+```{r}
+summary(cox.model5)
+```
+
+### Linearity
+### Fit the model
+```{r}
+cox.model5<-coxph(Surv(Time,Mortality)~Delivery_Method+Maternal_Age+Birth_Weight_kg+Maternal_Nutrition_Score+Smoking_During_Pregnancy+Gestational_Age_weeks+Apgar_Score_5min+Apgar_Score_1min, data = my_data)
+```
+
+### Display the summary of the model
+```{r}
+summary(cox.model5)
+```
+
+```{r}
+plot(predict(cox.model5),residuals(cox.model5,type="martingale"),
+     xlab="fitted values",ylab="Martingale residuals",
+     main="Residual Plot",las=1)
+```
+
+### Add the horizontal line at zero
+```{r}
+plot(predict(cox.model5),residuals(cox.model5,type="martingale"),
+     xlab="fitted values",ylab="Martingale residuals",
+     main="Residual Plot",las=1)
+abline(h=0)
+```
+
+### Fit a smoother through the points
+```{r}
+plot(predict(cox.model5),residuals(cox.model5,type="martingale"),
+     xlab="fitted values",ylab="Martingale residuals",
+     main="Residual Plot",las=1)
+abline(h=0)
+lines(smooth.spline(predict(cox.model5),residuals(cox.model5,type = "martingale")),col="red")
+```
+
+### Check linearity using the deviance residuals
+```{r}
+plot(predict(cox.model5),residuals(cox.model5,type = "deviance"))
+```
+
+###  Add the abline and smoother
+```{r}
+plot(predict(cox.model5),residuals(cox.model5,type = "deviance"))
+abline(h=0)
+lines(smooth.spline(predict(cox.model5),
+                    residuals(cox.model5,type = "deviance")),col="red")
+```
+
+From the results above, there is linearity between the covariates/X-variables and the log hazard. 
+
+### Proporrtional Hazard Assumption
+This assumption is tested using Schoenfeld test which has the following hypothesis;
+
+#####  Ho: HAZARDS are proportional, HAZARDs are constant over time
+##### Ha: HAZARDS are not proportional, HAZARDS are not proportional over time.
+
+Performing this test will return test for each X-variable and for overall model
+```{r}
+cox.zph(cox.model5)
+```
+
+The p-values for the covariates and overall model are greater than 0.05. This is an indicator that there is statistically significant evidence to reject the null hypothesis. We therefore conculude that HAZARDS are proportional over time. 
+
+### Plot of Schoemfeld test
+We can see a plot of these as well ...(one plot for each parameter). These are plots of "changes in b over time", if we let "b" vary over time recall...if "b" vary over time, this means that there is NO PH!. The effect is not constant over time... it varies! However pay less attention to the extremes, as line is sensitive... 
+
+```{r}
+plot(cox.zph(cox.model5))
+```
+
+The smooth line in the plot tells us how HAZARds will change if we allow them to change. The dotted line on either side of the solid line is the confidence limit. Let us add the abline through zero. 
+
+```{r}
+plot(cox.zph(cox.model5)[1], main="Plot of Hazards")
+abline(h=0,col="red")
+```
+
+From the graph above, the reference line [abline] lies with the confidence bound at least 1/3 of the time. However, that is not enough to show that coefficient of HAZARDS for age is not changing over time. However, the proportional hazards assumption seems to be partially met. 
+
+```{r}
+plot(cox.zph(cox.model5)[2], main="Plot of Hazards")
+abline(h=0,col="red")
+```
+
+From the graph above, the reference line [abline] lies with the confidence bound at least throught the time. This is a clear indication that is enough evidence to enough to show that coefficient of HAZARDS for weight loss is not changing over time. From the graph, we can conlude that the coefficient for weight loss is not really changing. In other words proportional hazards assumption is fully met. 
+
+## Survival Analysis (Part three)
+## Fit the survival model
+```{r}
+fit<-survfit(Surv(Time,Mortality)~1,data = my_data)
+fit
+```
+
+## Display the model summary
+```{r}
+summary(fit)
+```
+
+## Plot the survival model
+```{r, fig.height=8, fig.width=10}
+plot(fit,xlab="time",ylab="Surv Probability")
+```
+
+### Include Confidence Interval
+```{r, fig.height=8, fig.width=10}
+plot(fit,lty=c(1,3,2),xlab="Time",ylab="Survival Probability",
+col = c(4, 6),main="KM Curve")###lty---line type
+legend(1000, 1, c("Treat A", " Treat B"), col = c(4, 6),
+text.col = "green4", lty = c(1, 3), #pch = c(NA, 3),
+merge = TRUE, bg = "gray90")
+```
+
+## Fitting Survival Object
+```{r}
+s1<-Surv(Time, Mortality)
+```
+
+## Fit the stratified model
+```{r}
+fit1<-survfit(Surv(Time,Mortality)~Type_of_Health_Facility, data = my_data)
+```
+
+## Display the summary
+```{r}
+summary(fit1)
+```
+
+## Kaplan-Meier curves.
+## stratify the curve by gender
+```{r}
+fit2<-survfit(s1~Type_of_Health_Facility, data=my_data)
+```
+
+## Display the summary of the results
+```{r}
+summary(fit2)
+```
+
+## Plot the Keplan Meier Model
+```{r, fig.height=8, fig.width=10}
+plot(fit2,xlab="time",ylab="Surv Probability")
+```
+
+```{r}
+library(sjmisc)
+frq(my_data$Type_of_Health_Facility)
+```
+
+```{r, fig.height=8, fig.width=10}
+plot(fit1,lty=c(1,3),xlab="Time",ylab="Survival Probability",
+col = c(4, 6))
+legend(16, 0.9, c("private", "public", "rural_clinic"), col = c(4, 6),
+text.col = "green4", lty = c(1, 3), pch = c(NA, 3),
+merge = TRUE, bg = "gray90")
+```
+
+## Alternatively
+```{r, fig.height=8, fig.width=10}
+ggsurvplot(fit1, data = my_data, pval = TRUE)
+```
+
+
+```{r, fig.height=8, fig.width=10}
+ggsurvplot_list(fit2, data = my_data, pval = TRUE)
+```
+
+## Alternative plot
+```{r, fig.height=8, fig.width=10}
+ggsurvplot_list(fit2, data = my_data, pval = TRUE,legend.title = "Strata",legend.labs = c("private", "public", "rural_clinic"))
+```
+
+## Cox Proportional hazards 
+Cox proportional hazards model allow you to include covariates. You can build Cox proportional hazards models using the coxph function and visualize them using the ggforest. These type of plot is called a forest plot. It shows so-called hazard. 
+
+## Fit a Cox proportional hazards model
+```{r}
+fit.coxph <-coxph(Surv(Time,Mortality) ~ Type_of_Health_Facility, data = my_data)
+```
+
+## Display model summry
+```{r}
+summary(fit.coxph)
+```
+
+The p-value associated with the coefficient of females is 0.00313 , with a hazard ratio HR = exp(coef) of 2.3004 indicating that females have increased risk of death as compared to males. In other words, females are 2.3004 likely to die as compared to male. 
+
+
+## Create the ggforest plot
+```{r, fig.height=8, fig.width=12}
+library(survminer)
+ggforest(fit.coxph, data = my_data)
+```
+
+Figure 1 presents the results of a survival analysis showing the **hazard ratios** for different types of health facilities, with private facilities serving as the **reference group**. The analysis is based on 600 events and a sample size of 1,723 (N = 173 for private, N = 1240 for public, and N = 285 for rural clinics). The global p-value for the model is 0.0015964, indicating overall statistical significance. The AIC is 3762.48, and the concordance index is 0.54.
+
+The plot shows the hazard ratio, represented by a black square, and its corresponding **95% confidence interval**, represented by a horizontal line. For **public health facilities**, the hazard ratio is 1.2 (95% CI: 0.98–1.5), with a p-value of 0.084. This finding suggests a **1.2-fold increase in the hazard** compared to private facilities, though this difference is not statistically significant at the $\alpha = 0.05$ level as the confidence interval crosses the reference line at 1.0.
+
+Conversely, for **rural clinics**, the hazard ratio is **1.6 (95% CI: 1.25–2.1)**, with a highly significant p-value of $<0.001$ (***). This indicates that the **hazard is 1.6 times higher** in rural clinics compared to private facilities, a statistically significant finding. The confidence interval for rural clinics does not cross the reference line, further confirming the significance of this association. This suggests that patients in rural clinics face a significantly higher risk of the event occurring compared to those in private facilities.
+
+## Alternative
+```{r}
+my_data$Delivery_Method <- factor(my_data$Delivery_Method, 
+                                  levels = c(0, 1), 
+                                  labels = c("Vaginal", "C-Section"))
+```
+
+```{r, fig.height=8, fig.width=12}
+fit.coxph <- coxph(s1 ~ Delivery_Method, data = my_data)
+ggforest(fit.coxph, data = my_data)
+```
+
+## Model fit
+```{r}
+summary(fit.coxph)
+```
+
+A Cox proportional hazards regression model was estimated to assess the effect of delivery method on mortality risk. The analysis included 2,000 participants, with 600 mortality events observed during the follow-up period. Delivery method was entered as the sole predictor, comparing cesarean section deliveries against vaginal deliveries. The results indicated that delivery method significantly influenced mortality, $\beta = 0.199, SE = 0.086, z = 2.305, p = .021$. The hazard ratio (HR) for cesarean section was 1.22, 95% CI \[1.03, 1.44], suggesting that infants delivered by cesarean section faced a 22% higher risk of mortality compared to those delivered vaginally.
+
+Model fit statistics further supported the significance of this effect. The likelihood ratio test, Wald test, and score test all reached statistical significance, $\chi^2(1) \approx 5.2, p = .02$, confirming that delivery method contributes meaningfully to the explanation of survival outcomes. However, the model’s concordance index was 0.523 (SE = 0.01), only slightly above chance, indicating limited predictive ability when delivery method is considered in isolation.
+
+In summary, delivery method alone is a statistically significant but modest predictor of mortality risk, with cesarean section associated with increased hazards of death. Broader models incorporating additional maternal and neonatal factors may yield stronger predictive performance.
+
+
+

@@ -1,0 +1,207 @@
+---
+title: "Mortality Data for Surviva Analysis"
+author: "Lumumba Wandera Victor"
+date: "`r Sys.Date()`"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, 
+                      message = FALSE, 
+                      warning = FALSE, 
+                      comment = NA,
+                      fig.width = 8, 
+                      fig.height = 6)
+```
+
+### Data Generation
+
+```{r}
+# Load required packages
+library(tidyverse)
+library(MASS)
+
+## Set seed for reproducibility
+set.seed(123)
+
+## Number of observations
+n <- 2000
+
+### Generate predictors (unchanged)
+Maternal_Age <- round(runif(n, 15, 45)) 
+Prenatal_Visits <- rpois(n, lambda = 6) 
+Birth_Weight_kg <- round(rnorm(n, mean = 3.0, sd = 0.6), 2) 
+Gestational_Age_weeks <- round(rnorm(n, mean = 38, sd = 3)) 
+Maternal_Health_Score <- round(runif(n, 1, 10), 2) 
+Socioeconomic_Status <- sample(1:4, n, replace = TRUE, prob = c(0.3, 0.3, 0.25, 0.15)) 
+Delivery_Method <- rbinom(n, 1, 0.3) 
+Multiple_Birth <- rbinom(n, 1, 0.05) 
+Maternal_Nutrition_Score <- round(runif(n, 1, 10), 2) 
+Maternal_Chronic_Conditions <- rbinom(n, 1, 0.2) 
+Skilled_Birth_Attendant <- rbinom(n, 1, 0.85) 
+Maternal_Education_Level <- sample(1:4, n, replace = TRUE, prob = c(0.15, 0.35, 0.35, 0.15)) 
+Smoking_During_Pregnancy <- rbinom(n, 1, 0.1) 
+Alcohol_Use_During_Pregnancy <- rbinom(n, 1, 0.08) 
+Environmental_Exposure <- rbinom(n, 1, 0.15) 
+Apgar_Score_1min <- round(runif(n, 0, 10), 1) 
+Apgar_Score_5min <- round(runif(n, 0, 10), 1) 
+NICU_Admission <- rbinom(n, 1, 0.2) 
+History_of_Pregnancy_Complications <- rbinom(n, 1, 0.2) 
+Partner_Support_Score <- sample(1:5, n, replace = TRUE, prob = c(0.1, 0.2, 0.3, 0.3, 0.1)) 
+Maternal_Depression_Score <- round(runif(n, 0, 10), 2) 
+Distance_to_Health_Facility_km <- round(rexp(n, rate = 0.1), 1) 
+Type_of_Health_Facility <- sample(c("public", "private", "rural_clinic"), n, replace = TRUE, prob = c(0.6, 0.25, 0.15)) 
+Household_Size <- rpois(n, lambda = 5)
+
+### Logistic relationship for mortality (latent log-odds)
+log_odds <- -3.0 + 
+  0.05 * (Maternal_Age - 30) +
+  -0.25 * Prenatal_Visits +
+  -1.2 * Birth_Weight_kg +
+  -0.3 * Gestational_Age_weeks +
+  -0.4 * Maternal_Health_Score +
+  -0.3 * Socioeconomic_Status +
+  0.8 * Delivery_Method +
+  1.1 * Multiple_Birth +
+  -0.3 * Maternal_Nutrition_Score +
+  0.9 * Maternal_Chronic_Conditions +
+  -1.0 * Skilled_Birth_Attendant +
+  -0.2 * Maternal_Education_Level +
+  1.2 * Smoking_During_Pregnancy +
+  0.9 * Alcohol_Use_During_Pregnancy +
+  1.0 * Environmental_Exposure +
+  -0.5 * Apgar_Score_1min +
+  -0.6 * Apgar_Score_5min +
+  1.3 * NICU_Admission +
+  0.8 * History_of_Pregnancy_Complications +
+  -0.2 * Partner_Support_Score +
+  0.5 * Maternal_Depression_Score +
+  0.07 * Distance_to_Health_Facility_km +
+  ifelse(Type_of_Health_Facility == "rural_clinic", 0.7,
+         ifelse(Type_of_Health_Facility == "private", -0.5, 0)) +
+  0.05 * Household_Size
+
+### Convert to probability using logistic function
+p_mortality <- 1 / (1 + exp(-log_odds))
+
+### Assign mortality using quantile threshold to force ~30% events
+Mortality <- as.integer(p_mortality > quantile(p_mortality, 0.7))
+
+# Confirm: ~30% events
+cat("Observed mortality rate:", mean(Mortality), "\n")  # Should be ~0.3
+
+### === NEW: Add realistic time variable (in hours) ===
+
+# Create a risk score to influence time of death (lower birth weight, low Apgar → earlier death)
+risk_score <- (3.0 - Birth_Weight_kg) * 2 + 
+  (5 - Apgar_Score_1min) * 0.3 + 
+  Multiple_Birth * 1.2 + 
+  (10 - Maternal_Health_Score) * 0.2
+risk_score <- pmax(risk_score, 0.1)  # avoid extreme values
+
+# Weibull parameters for time-to-death
+shape <- 0.65  # decreasing hazard: higher risk early
+scale_base <- 30
+scale <- scale_base / (1 + 0.7 * risk_score)  # higher risk → earlier death
+
+# Simulate time to death for those who will die (Mortality = 1)
+time_to_death <- rweibull(n, shape = shape, scale = scale)
+time_to_death <- pmax(time_to_death, 0.5)  # minimum 0.5 hours
+time_to_death <- round(time_to_death, 2)
+
+# Simulate censoring time (follow-up duration for survivors)
+# Varies by individual: some discharged early, some monitored longer
+censoring_time <- runif(n, min = 24, max = 168)  # 1 to 7 days in hours
+censoring_time <- round(censoring_time, 2)
+
+# Final observed time:
+# - If died (Mortality = 1): time = time_to_death
+# - If survived (Mortality = 0): time = censoring_time
+Time_hrs <- ifelse(Mortality == 1, time_to_death, censoring_time)
+
+### Combine into a data frame
+data <- tibble(
+  Maternal_Age,
+  Prenatal_Visits,
+  Birth_Weight_kg,
+  Gestational_Age_weeks,
+  Maternal_Health_Score,
+  Socioeconomic_Status,
+  Delivery_Method,
+  Multiple_Birth,
+  Maternal_Nutrition_Score,
+  Maternal_Chronic_Conditions,
+  Skilled_Birth_Attendant,
+  Maternal_Education_Level,
+  Smoking_During_Pregnancy,
+  Alcohol_Use_During_Pregnancy,
+  Environmental_Exposure,
+  Apgar_Score_1min,
+  Apgar_Score_5min,
+  NICU_Admission,
+  History_of_Pregnancy_Complications,
+  Partner_Support_Score,
+  Maternal_Depression_Score,
+  Distance_to_Health_Facility_km,
+  Type_of_Health_Facility,
+  Household_Size,
+  p_mortality,
+  Mortality,           # 1 = death (30%), 0 = censored (70%)
+  Time_hrs             # time in hours (no zeros)
+) %>%
+  mutate(
+    Surv_object = Surv(Time_hrs, Mortality)
+  )
+
+# === Summary ===
+cat("\n--- Dataset Summary ---\n")
+cat("Total observations:", n, "\n")
+cat("Number of deaths (Mortality = 1):", sum(Mortality), "(", round(mean(Mortality)*100, 1), "% )\n")
+cat("Number censored (Mortality = 0):", sum(Mortality == 0), "\n")
+cat("Time range:", round(min(data$Time_hrs), 1), "to", round(max(data$Time_hrs), 1), "hours\n")
+cat("Median time among deaths:", median(data$Time_hrs[data$Mortality == 1]), "hours\n")
+cat("Median censoring time:", median(data$Time_hrs[data$Mortality == 0]), "hours\n")
+```
+
+### Preview
+```{r}
+View(data)
+```
+
+```{r}
+# View survival status summary
+table(data$Mortality)
+```
+
+### Check mortality rate
+```{r}
+mean(data$Mortality)
+```
+
+## Survival Analysis
+
+## Save the dataset for survival analysis
+```{r}
+write.csv(data, "mortality_survival_data.csv")
+```
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

@@ -1,0 +1,218 @@
+---
+title: "Hyperparameter Tuning"
+author: "Lumumba Wandera Victor"
+date: "`r Sys.Date()`"
+output:
+  word_document: default
+  html_document: default
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, warning = FALSE, message = FALSE, cache = TRUE, comment = NA,
+                      fig.height = 4, fig.width = 6, dpi = 300)
+```
+
+
+## 2.3.2 Parameter Tuning (Mathematical & Statistical Computation)
+
+### (A) Notation and Objective
+
+Let the training set be $D_{\text{tr}}=\{(x_i,y_i)\}_{i\in I_{\text{tr}}}$ with $y_i\in\{0,1\}$.
+For a model class $\mathcal{F}=\{f_\theta:\theta\in\Theta\}$, define an **inner-CV risk** (empirical) for candidate $\theta$ as
+
+$$
+\widehat{R}_{\mathrm{RCV}}(\theta)
+=\frac{1}{R}\sum_{r=1}^{R}\left[\frac{1}{K}\sum_{k=1}^{K}
+\frac{1}{|I^{(r)}_{\mathrm{val},k}|}\sum_{i\in I^{(r)}_{\mathrm{val},k}}
+\ell\!\left(f_{\theta}^{(r,k)}\!\big(g^{(r,k)}(x_i)\big),\,y_i\right)\right],
+$$
+
+with **repeated stratified $K$-fold CV** on $D_{\text{tr}}$ (here $K{=}10$, $R{=}5$).
+
+* $g^{(r,k)}$: fold-specific preprocessing map **fit only on** $I^{(r)}_{\mathrm{tr},k}$.
+* $f_\theta^{(r,k)}$: model with hyperparameters $\theta$ **fit only on** $I^{(r)}_{\mathrm{tr},k}$.
+* $\ell$: **tuning loss**. We use **cross-entropy (log-loss)** to tune probabilistic models:
+
+$$
+\ell\big(\hat{p},y\big)= -\Big[y\log \hat{p} + (1-y)\log(1-\hat{p})\Big],\quad \hat{p}\in(0,1).
+$$
+
+(Other scoring rules can be substituted later if needed.)
+
+**Selection rule.**
+
+$$
+\hat{\theta}\in\arg\min_{\theta\in\Theta}\ \widehat{R}_{\mathrm{RCV}}(\theta).
+$$
+
+Optionally apply the **one-standard-error (1-SE) rule** to favor parsimony:
+
+$$
+\text{Choose the simplest }\theta\ \text{with}\ 
+\widehat{R}_{\mathrm{RCV}}(\theta)\le \min_{\theta'}\widehat{R}_{\mathrm{RCV}}(\theta')+\widehat{\mathrm{SE}},
+$$
+
+where $\widehat{\mathrm{SE}}$ is the across-repeat SE of $\widehat{R}_{\mathrm{CV}}^{(r)}(\theta)$.
+
+**Imbalance-aware weighting (optional but recommended).**
+Let class priors on $D_{\text{tr}}$ be $\pi_c$. Use **per-sample weights**
+
+$$
+w_i=\frac{1}{\pi_{y_i}}\Big/ \left(\frac{1}{|I_{\text{tr}}|}\sum_{j\in I_{\text{tr}}}\frac{1}{\pi_{y_j}}\right),
+$$
+
+and minimize the **weighted** log-loss within folds (all formulas adapt by multiplying $\ell$ by $w_i$).
+
+
+### (B) Preprocessing Inside Each Fold (No Leakage)
+
+For numeric feature $j$: compute $\mu_j^{(r,k)},\sigma_j^{(r,k)}$ on $I^{(r)}_{\mathrm{tr},k}$ and scale $\tilde{x}_{ij}=(x_{ij}-\mu_j^{(r,k)})/\sigma_j^{(r,k)}$ for both training and validation in that fold.
+Categoricals are one-hot/ordinal-encoded **fit on the fold’s training only**. Any imputation parameters are likewise learned on $I^{(r)}_{\mathrm{tr},k}$.
+
+### (C) Model-Specific Hyperparameter Spaces $\Theta$ and Objectives
+
+Below, $\hat{p}_\theta(x)$ denotes the model’s predicted probability of $y{=}1$.
+
+#### 1) Logistic Regression (Benchmark, $\ell_2$-penalized)
+
+Penalized negative log-likelihood within a fold:
+
+$$
+\min_{\beta_0,\beta}\ \frac{1}{n_k}\sum_{i\in I^{(r)}_{\mathrm{tr},k}} w_i\,\ell\!\Big(\sigma(\beta_0+\beta^\top \tilde{x}_i),y_i\Big)
+\ +\ \lambda\|\beta\|_2^2,
+\quad \sigma(t)=\frac{1}{1+e^{-t}}.
+$$
+
+Tuning parameterization: $C=\frac{1}{\lambda}\in\Theta_{\text{LR}}$.
+Typical grid: $C\in\{10^{-4},10^{-3},\dots,10^{3}\}$; optionally **class\_weight** $=$ “balanced”.
+
+#### 2) K-Nearest Neighbors (KNN)
+
+Prediction: $\hat{p}_\theta(x)=\frac{1}{\sum_{m=1}^{k} \omega_m}\sum_{m=1}^{k}\omega_m\,y_{(m)}$, neighbors by distance $d(\cdot,\cdot)$.
+
+$$
+\Theta_{\text{KNN}}=\{k\in\mathbb{N},\ d\in\{\ell_2,\ell_1\},\ \text{weights}\in\{\text{uniform},\ \text{distance}\}\}.
+$$
+
+Constraint: choose $k$ odd (to reduce ties), e.g. $k\in\{3,5,7,\dots,51\}$. Distances computed on scaled $\tilde{x}$.
+
+#### 3) Support Vector Machine (SVM, Probabilistic via Platt Scaling Inside Fold)
+
+Primal (soft-margin) for feature map $\phi$ (kernel $K$):
+
+$$
+\min_{w,b,\xi}\ \frac{1}{2}\|w\|^2+C\sum_{i} \xi_i\quad
+\text{s.t. } y_i^*(w^\top \phi(\tilde{x}_i)+b)\ge 1-\xi_i,\ \xi_i\ge 0,
+$$
+
+with $y_i^*\in\{-1,+1\}$. Convert margins to probabilities via **Platt scaling** fit **inside the fold**.
+
+$$
+\Theta_{\text{SVM}}=\{C>0,\ \text{kernel}\in\{\text{linear},\text{RBF}\},\ \gamma>0 \text{ (for RBF)}\}.
+$$
+
+Typical: $C\in\{10^{-3}\!\dots 10^{3}\}$, $\gamma\in\{10^{-4}\!\dots 10^{1}\}$.
+
+#### 4) Naïve Bayes (Gaussian NB shown; swap if feature type differs)
+
+Class-conditional $x_{j}|y=c \sim \mathcal{N}(\mu_{jc},\,\sigma^2_{jc}+\epsilon)$, with **variance smoothing** $\epsilon=\text{var\_smoothing}\cdot \mathrm{Var}(x_j)$.
+
+$$
+\Theta_{\text{GNB}}=\{\text{var\_smoothing}\in\{10^{-12},10^{-11},\dots,10^{-6}\}\}.
+$$
+
+If counts/non-negative integers dominate, use **Multinomial NB** with $\alpha$ (Laplace) smoothing: $\Theta=\{\alpha>0\}$.
+
+#### 5) Random Forest (RF)
+
+Ensemble $f_\theta(x)=\frac{1}{T}\sum_{t=1}^{T}\mathbb{1}\{h_t(x)=1\}$, trees $h_t$ grown on bootstraps with feature subsampling.
+
+$$
+\Theta_{\text{RF}}=\{T=\text{n\_estimators},\ \text{max\_depth},\ \text{min\_samples\_leaf},\ \text{max\_features}\in (0,1]\}.
+$$
+
+Impurity within each split uses **Gini**:
+
+$$
+\text{Gini}(S)=1-\sum_{c} \hat{p}_c^2,\ \ \hat{p}_c=\frac{1}{|S|}\sum_{i\in S}\mathbf{1}(y_i=c).
+$$
+
+Typical grids: $T\in\{200,400,800\}$, max\_depth $\in\{None,5,10,20\}$, min\_samples\_leaf $\in\{1,5,10\}$, max\_features $\in\{ \sqrt{p},\, p/3,\, 0.5p\}$ (implemented as proportions).
+
+#### 6) XGBoost (Gradient-Boosted Trees, Prob. Output)
+
+Additive model $\hat{F}_M(x)=\sum_{m=1}^{M}\nu\,h_m(x)$ with learning rate $\nu\in(0,1]$. Each tree $h_m$ fits a **negative gradient** of log-loss:
+
+$$
+g_i^{(m)}=\frac{\partial \ell(\hat{p}^{(m-1)}_i,y_i)}{\partial \hat{F}},\quad
+\hat{F}^{(m)}=\hat{F}^{(m-1)}+\nu\,h_m,\quad
+\hat{p}^{(m)}=\sigma(\hat{F}^{(m)}).
+$$
+
+Structural risk with L2/L1 regularization on leaf scores $w$:
+
+$$
+\mathcal{L}^{(m)}\approx \sum_{j\in\text{leaves}}\Big(G_j w_j+\tfrac{1}{2}(H_j+\lambda)w_j^2\Big)+\gamma\,\#\text{leaves},
+$$
+
+where $G_j=\sum_{i\in j} g_i,\ H_j=\sum_{i\in j} h_i$ (second derivatives), $\lambda$ ridge, $\gamma$ complexity penalty.
+
+$$
+\Theta_{\text{XGB}}=\{\eta(=\nu),\ \text{max\_depth},\ \text{subsample},\ \text{colsample\_bytree},\ \lambda,\ \alpha,\ M=\text{n\_estimators}\}.
+$$
+
+**Early stopping within inner CV:** For each fold, monitor validation log-loss $\mathcal{L}_t$; stop at
+
+$$
+t^*=\arg\min_{t\le M}\ \mathcal{L}_t,\quad
+\text{halt if } \min_{s\in[t-h,t]} \mathcal{L}_s \text{ fails to improve for } h \text{ rounds}.
+$$
+
+Use $M$ large (e.g., 2000) with patience $h$ (e.g., 50); the **effective** $M$ is $t^*$.
+
+### (D) Search Strategies
+
+#### Deterministic Grid Search
+
+Let $\Theta=\Theta_1\times\cdots\times \Theta_q$ be finite grids. Evaluate $\widehat{R}_{\mathrm{RCV}}(\theta)$ for all $\theta\in\Theta$ and choose $\hat{\theta}$ as above.
+
+#### Random Search (Measure-Based)
+
+Sample $\theta^{(s)}\sim \mathbb{P}$ over $\Theta$ (e.g., log-uniform for $C,\ \gamma,\ \lambda,\ \eta$; discrete for depths and $k$). After $S$ draws,
+
+$$
+\hat{\theta}\in\arg\min_{1\le s\le S}\ \widehat{R}_{\mathrm{RCV}}(\theta^{(s)}).
+$$
+
+(Provably more efficient than grid in high-dimensional spaces.)
+
+#### Bayesian Optimization (Optional, for expensive models)
+
+Model $f(\theta)=\widehat{R}_{\mathrm{RCV}}(\theta)$ with a GP prior: $f\sim \mathcal{GP}(m,k)$. After observations $\mathcal{D}_t=\{(\theta_j, f_j)\}_{j=1}^{t}$, choose next $\theta_{t+1}$ by maximizing **Expected Improvement**:
+
+$$
+\mathrm{EI}(\theta)=\mathbb{E}\left[\max(0, f^*-F(\theta))\right]
+=\big(f^*- \mu_t(\theta)\big)\Phi\!\left(\frac{f^*-\mu_t(\theta)}{\sigma_t(\theta)}\right)
++\sigma_t(\theta)\,\phi\!\left(\frac{f^*-\mu_t(\theta)}{\sigma_t(\theta)}\right),
+$$
+
+where $f^*=\min_j f_j$, and $\mu_t,\sigma_t^2$ are GP posterior mean/variance.
+
+### (E) Aggregation, Parsimony, and Final Refit
+
+1. **Repeat-wise risk:** compute $\widehat{R}_{\mathrm{CV}}^{(r)}(\theta)$ for all $\theta$; get $\hat{\theta}^{(r)}$ per repeat.
+2. **Global choice:** either
+
+   * pick $\hat{\theta}$ minimizing $\widehat{R}_{\mathrm{RCV}}(\theta)$ across all repeats, **or**
+   * apply **1-SE rule** using the across-repeat SE to prefer simpler $\theta$.
+3. **Refit:** with chosen $\hat{\theta}$, refit the model on **all of $D_{\text{tr}}$** using preprocessing parameters learned on $D_{\text{tr}}$.
+4. **Hold-out testing:** apply the frozen pipeline to $D_{\text{te}}$ (evaluation comes later).
+
+**Simplicity order for 1-SE (illustrative):** LR (largest $C$ not overfitting) → Linear SVM → KNN (smaller $k$ is less smooth; prefer moderate $k$) → RF (shallower trees, fewer features) → XGB (smaller depth, larger subsample, earlier stop).
+
+### (F) Reproducibility and Randomness
+
+* Use fixed seeds per repeat $r$ for fold creation and model randomness.
+* Document $\Theta$ and sampling distributions $\mathbb{P}$ for random search.
+* Record inner-CV trajectories (e.g., $t^*$ for XGBoost) for auditability.
+
